@@ -1,0 +1,9 @@
+# 1. Nettoyer le cache global de Bun
+bun pm cache rm
+
+# 2. Supprimer le dossier node_modules et le lockfile
+Remove-Item -Recurse -Force node_modules
+Remove-Item -Force bun.lock, bun.lockb -ErrorAction SilentlyContinue
+
+# 3. Réinstaller proprement
+bun install

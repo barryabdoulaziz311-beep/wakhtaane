@@ -1,0 +1,43 @@
+# ============================================================================
+#  NETLIFY.TOML — ⚡(v2.5) la configuration de déploiement Netlify
+# ----------------------------------------------------------------------------
+#  Ce fichier dit à Netlify COMMENT construire et servir l'app :
+#   - command : le script qui prépare le build (voir scripts/build-netlify.sh :
+#     il bascule le schéma Prisma vers PostgreSQL, régénère le client, build)
+#   - publish : le dossier que sert le runtime Netlify pour Next.js
+#   - NODE_VERSION : la version de Node sur le serveur de build
+#   - plugin @netlify/plugin-nextis → gère le rendu serveur des pages Next.js
+#     (SSR + API routes) sur les fonctions Netlify. Sans lui, Next.js est
+#     servi en statique et TOUTES les API routes échouent.
+#
+#  ⚙️ VARIABLES À DÉFINIR DANS NETLIFY (Site configuration → Environment) :
+#     DATABASE_URL             — l'URL PostgreSQL (Neon, Supabase…)
+#     JWT_SECRET               — une longue chaîne aléatoire (obligatoire !)
+#     NEXT_PUBLIC_URL_SITE     — https://ton-site.netlify.app (pour OpenGraph)
+#     CLOUDINARY_* (3 vars)    — optionnel : sans elles, les uploads vont sur
+#                                le disque éphémère (perdus à chaque déploiement)
+#  → Le guide complet pas à pas : GUIDE-DEPLOIEMENT-NETLIFY.md
+# ============================================================================
+
+[build]
+  command = "bash scripts/build-netlify.sh"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Prisma a besoin de connaître le type de binaire à télécharger pour Linux
+  NPM_FLAGS = "--legacy-peer-deps"
+
+# Le plugin officiel Next.js : SSR, API routes, middleware, images…
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# ----------------------------------------------------------------------------
+#  En-têtes de sécurité de base (bonnes pratiques prod)
+# ----------------------------------------------------------------------------
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"              # pas d'affichage dans une iframe
+    X-Content-Type-Options = "nosniff"    # pas de devinage de type MIME
+    Referrer-Policy = "strict-origin-when-cross-origin"

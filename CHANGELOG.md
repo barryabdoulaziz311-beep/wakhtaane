@@ -1,0 +1,201 @@
+# CHANGELOG — Wakhtâane
+
+> **Les marqueurs ⚡**
+>
+> Chaque endroit où l'assistant a modifié le code porte un marqueur :
+>
+> ```
+> // ⚡(v2.2) — description courte
+> ```
+>
+> - fichiers **ajoutés** → le marqueur est dans le bandeau de commentaire en haut
+> - blocs **modifiés** dans un fichier existant → le marqueur est juste au-dessus
+>   du bloc concerné
+>
+> Pour lister TOUS les points de modification :
+>
+> ```bash
+> rg "⚡" src prisma scripts          # depuis la racine du projet
+> ```
+>
+> Chaque version ci-dessous liste ses fichiers : marqueur + changement, pour
+> savoir ce qui a bougé SANS relire tout le projet. Les étapes antérieures à
+> v2.0 (la remise en route initiale) n'ont pas de marqueurs — le code de
+> l'époque documentait déjà ses corrections avec des commentaires `🛠 BUG
+> CORRIGÉ`, et cette liste fait foi.
+
+---
+
+## v2.5 — Déploiement Netlify (Cloudinary + PostgreSQL + netlify.toml)
+
+**L'app peut partir en ligne.** Voir `GUIDE-DEPLOIEMENT-NETLIFY.md` (guide
+pas à pas : GitHub → Neon → Cloudinary → Netlify).
+
+**Fichiers AJOUTÉS** :
+
+| Fichier | Rôle |
+|---|---|
+| `netlify.toml` | Config du déploiement : build via script, plugin `@netlify/plugin-nextjs` (SSR + API routes), Node 22, en-têtes de sécurité |
+| `scripts/build-netlify.sh` | Bascule `provider = "sqlite"` → `"postgresql"` sur le serveur de build (le schéma local reste SQLite), installe, `prisma generate`, `next build` |
+| `src/lib/stockage-images.ts` | LE point de passage des images : sharp (EXIF + resize + WebP) puis disque en dev **OU Cloudinary en prod** (upload signé SHA1 sans SDK). Les routes d'upload ne savent plus où ça atterrit — c'est le but |
+| `src/types/stockage-images.ts` | Type `ResultatImage` (côté serveur uniquement) |
+| `.env.example` | Toutes les variables documentées (DATABASE_URL, JWT_*, CLOUDINARY_*, NEXT_PUBLIC_URL_SITE) |
+| `GUIDE-DEPLOIEMENT-NETLIFY.md` | Guide complet (~45 min, 0 FCFA) + tableau des problèmes connus |
+
+**Fichiers MODIFIÉS** :
+
+| Fichier | Changement |
+|---|---|
+| `src/app/api/upload/post-images/route.ts` | ⚡(v2.5) — le pipeline sharp/écriture part dans `stockage-images.ts` ; comportement dev identique |
+| `src/app/api/upload/photo-profil/route.ts` | ⚡(v2.5) — idem + validation par type MIME (et plus par extension de nom) + compression 500px + suppression de l'ancienne photo conservée (l'idée de l'apprenti, gardée) |
+| `src/app/layout.tsx` | ⚡(v2.5) — métadonnées sérieuses : title/template, OpenGraph (partage WhatsApp/Discord), `metadataBase` via `NEXT_PUBLIC_URL_SITE`, favicon `/logo.svg` (le fichier existe désormais) |
+
+## v2.4 — CRUD complet : modifier un post, éditer son profil, fil fusionné
+
+**La fusion des deux pistes : la base est la version de l'apprenti (zip
+« Wakhtaane actu v2.3 »), corrigée et complétée.** Son travail conservé :
+`FenetrePost` (le composeur renommé), `ApercuMedias`, le menu options avec
+son « Copier le lien » fonctionnel, le « Signaler » gracieux, la barre
+haute avec `onOuvrirModal`, `photo-profil/route.ts`, `logo.svg`,
+`robots.txt`, les routes légales du proxy.
+
+**Bugs corrigés chez l'apprenti** (rien de grave — toutes des éraflures de
+fusion) :
+
+| Fichier | Bug |
+|---|---|
+| `src/app/api/posts/route.ts` | **Erreur de syntaxe** : `const esLikes, mesReposts] =` (crochet ouvrant perdu) — le projet ne compilait plus |
+| `src/components/layout/layout-feed.tsx` | **Erreur de syntaxe** (`odalOuvert`) + le bouton « + » ouvrait `modalOuvert` alors que le composeur écoutait `fenetreOuverte` : le clic ne faisait RIEN. Un seul état `composeurOuvert` désormais |
+| `src/components/posts/fenetre-post.tsx` | Import mort de `@/lib/db` (Prisma) dans un composant CLIENT → build cassé |
+| `src/components/posts/carte-post-detaillee.tsx` | Like et repost de la page détail régressés en toasts « à venir » (ils fonctionnaient en v2.0) → rebranchés (`useAimerPost` + `ActionsRepost`) + le VRAI menu options (Modifier/Supprimer/Copier le lien) à la place du toast |
+| `src/components/profil/bandeau-profil.tsx` + `profil/[pseudo]/page.tsx` + `page-profil-client.tsx` | Bouton « Suivre » régressé en désactivé « à venir », compteurs `nbAbonnes: 0 // A faire` → système v2.2 rétabli (hook + vrais compteurs + `abonneParMoi`) |
+| `src/app/api/posts/[id]/aimer/route.ts` | Garde-fou 404 retiré (liker un id inexistant → 500 opaque) → rétabli ; typo `exitstant` → `existant` |
+| `src/app/page.tsx` | Gros bloc commenté mort (avec imports vers des fichiers `*1.tsx` supprimés) → nettoyé |
+| `src/app/connexion/page.tsx` + `inscription/page.tsx` | `useSearchParams()` sans `<Suspense>` → **le build de prod échouait** (invisible en dev). Enveloppé dans Suspense |
+| 11 fichiers | Fins de ligne Windows (CRLF) → normalisées LF |
+| `ui/calendar.tsx`, `ui/chart.tsx`, `ui/resizable.tsx` | Supprimés : ajoutés par `shadcn add` mais jamais utilisés, et `calendar` avait une erreur de typage (react-day-picker v10) qui **cassait le build**. Régénérables en une commande si besoin |
+| fichiers `*1.tsx`, `proxy1.ts`, `page2.tsx`, `route1.ts`, `ind (2) interract/` | Sauvegardes numérotées supprimées du projet (elles restent dans tes zips) |
+
+**Fonctionnalités ⚡(v2.4)** :
+
+| Fichier | Changement |
+|---|---|
+| `src/lib/elements-fil.ts` | **AJOUT** : le chargeur du FIL FUSIONNÉ (posts + reposts sans texte, triés par date) avec pagination EXACTE (top N de chaque source → fusion → découpe) et filtre `abonnements` (les gens que je suis + moi) |
+| `src/types/index.ts` | **AJOUT** : type `ElementFil` (post ou repost avec reposteur + date de tri) ; types `ProfilPublic`/`CompteursProfil` rétablis (partagés) |
+| `src/app/api/posts/route.ts` | GET réécrit : renvoie `{ elements, total }` + paramètre `?filtre=tout\|abonnements` ; POST inchangé (mêmes règles) |
+| `src/app/page.tsx` | Charge le fil fusionné via `chargerElementsFil` (même logique que l'API — zéro duplication) |
+| `src/components/posts/element-fil.tsx` | **AJOUT** : l'enveloppe « X a repartagé » au-dessus de la CartePost |
+| `src/components/posts/feed.tsx` | **ONGLETS « Pour toi / Abonnements »** + états `elements`/`onglet` (le terrain de l'exo « Afficher plus ») + Actualiser par onglet |
+| `src/app/api/posts/[id]/route.ts` | **AJOUT PATCH** : modifier SON post (texte + remplacement complet des images) — mêmes validations que POST, transaction, garde-fous 401/403/404/400 |
+| `src/components/posts/modal-edition-post.tsx` | **AJOUT** : fenêtre « Modifier » pré-remplie (texte + images existantes retirables + nouvelles via le hook partagé) → PATCH |
+| `src/components/posts/menu-options-post.tsx` | Item « Modifier » (auteur uniquement) qui ouvre le modal — le CRUD post est COMPLET |
+| `src/app/api/utilisateurs/moi/route.ts` | **AJOUT PATCH** : modifier son profil (prénoms, nom, bio) — le pseudo/email restent fixes (identifiants) |
+| `src/components/profil/modal-edition-profil.tsx` | **AJOUT** : « Modifier le profil » (photo via upload immédiat + champs texte) |
+| `src/components/profil/bandeau-profil.tsx` | « Modifier le profil » branché + Suivre/Suivi rétabli + type partagé |
+| `src/components/posts/zone-commentaires.tsx` | `chargement` démarre à true (fini le flash « aucun commentaire » avant le chargement) |
+
+**Aucune migration nécessaire** : aucun modèle du schéma n'a changé.
+
+**Tests réalisés** (build prod + serveur + curl) : build vert ; feed fusionné
+(7 posts + 1 repost triés) ; filtre abonnements (khadija, qui ne suit
+personne, ne voit que ses posts) ; PATCH post (200/400/403/401 selon le
+cas) ; PATCH profil (200/400/401) ; upload (PNG 1,3 Mo → WebP 946 octets) ;
+like/unlike/idempotence/404 ; middleware (307 vers /connexion?suivant=/) ;
+pages publiques ; onglets du feed rendus.
+
+## v2.3 — Images dans la citation + page À propos + exercices détaillés
+
+**Trois chantiers : le repost avec texte gère les images (comme le composeur
+de publication), la page `/a-propos` de l'exercice 1 est corrigée, le fichier
+d'exercices est enrichi.**
+
+| Fichier | Marqueur | Changement |
+|---|---|---|
+| `src/app/api/upload/post-images/route.ts` | ⚡(v2.3) | **AJOUT — il manquait !** Le ComposeurModal appelait déjà cette route, elle n'existait pas. Auth + validation (types MIME, 8 Mo, max 4) + sharp (EXIF, resize 1600px, WebP q82) + écriture `public/uploads/posts/` → renvoie `{ medias: [{ url, largeur, hauteur }] }`. |
+| `src/hooks/use-upload-images.ts` | ⚡(v2.3) | **AJOUT** : hook d'upload partagé (medias + spinner + ref input caché + sélection/retrait/reset). Réponse au « pourquoi ne pas réutiliser le composeur ? » : on extrait le cerveau commun au lieu de dupliquer. |
+| `src/components/posts/previews-medias.tsx` | ⚡(v2.3) | **AJOUT** : grille d'aperçus partagée (2 colonnes + bouton X), utilisée par les deux composeurs. |
+| `src/components/posts/composeur-modal.tsx` | ⚡(v2.3) | **REFACTORING** : la logique d'upload (~60 lignes inline) déménage dans `useUploadImages` ; les aperçus dans `PreviewsMedias`. Comportement inchangé pour l'utilisateur, code partagé avec la citation. |
+| `src/components/posts/menu-repost.tsx` | ⚡(v2.3) | Le composeur de citation gère les images : bouton 📷, aperçus, envoi `{ contenu, medias, citePostId }` ; publication possible avec texte OU image(s) (même règle que POST /api/posts). |
+| `src/app/a-propos/page.tsx` | ⚡(v2.3) | **AJOUT (correction de l'exo 1)** : en-tête sticky + verre dépoli, couleurs du thème (tokens), grid responsive, cartes `bg-card` avec `hover:-translate-y-1.5`, icônes lucide (les PNG de `/icones/` n'existaient pas), icônes marques SVG inline (lucide ne les fournit plus), Server Component sans `"use client"`, `metadata`. Chaque classe CSS commentée — fichier-mémo pour les prochains exercices. |
+| `src/proxy.ts` | ⚡(v2.3) | `/a-propos` déclaré explicitement dans `PREFIXES_PUBLICS` (il « tombait au bout » avant — public de fait, public d'intention désormais). |
+| `EXERCICES-PRATIQUE.md` | — | Réécriture détaillée : section « qui voit quoi » (proxy.ts pas à pas), squelette de page réutilisable, « ce que tu peux ajouter concrètement » sur chaque exo (data, snippets, classes), exo 1 marqué ✅ avec la liste des corrections. |
+| `CHANGELOG.md` | — | **AJOUT** : cette entrée. |
+
+**Aucune migration nécessaire** : aucun modèle du schéma n'a changé (`Media`
+existait déjà ; les citations stockaient déjà leurs images comme un post
+normal — seule l'UI de la citation ignorait les images).
+
+## v2.2 — Abonnements + marqueurs
+
+**Le bouton « Suivre » du profil est branché, les compteurs sont réels.**
+
+| Fichier | Marqueur | Changement |
+|---|---|---|
+| `src/app/api/utilisateurs/[pseudo]/abonnements/route.ts` | ⚡(v2.2) | **AJOUT** : GET (état + compteurs + listes `?liste=abonnes\|abonnements`), POST (suivre, idempotent), DELETE (ne plus suivre). Anti auto-suivi (400). |
+| `src/hooks/use-abonnement.ts` | ⚡(v2.2) | **AJOUT** : hook optimiste (Suivre/Suivi), même squelette que `use-aimer-post`. |
+| `src/components/profil/bandeau-profil.tsx` | ⚡(v2.2) | Bouton « Suivre » réel (était désactivé/TODO) : Suivre / Suivi / invitation connexion pour visiteur. Compteur « abonnés » live. `router.refresh()` après bascule. |
+| `src/app/profil/[pseudo]/page.tsx` | ⚡(v2.2) | Compteurs `nbAbonnes`/`nbAbonnements` réels (étaient à 0 en dur) + calcul `abonneParMoi` + type partagé `ProfilPublic`. |
+| `src/components/profil/page-profil-client.tsx` | ⚡(v2.2) | Passe `abonneParMoi` au BandeauProfil ; type partagé. |
+| `src/app/api/utilisateurs/[pseudo]/route.ts` | ⚡(v2.2) | Compteurs réels + `abonneParMoi` dans la réponse + type partagé (correction du champ `nbAbonnement` → `nbAbonnements`). |
+| `src/types/index.ts` | ⚡(v2.2) | Types partagés `ProfilPublic` + `CompteursProfil` (l'interface était recopiée à 3 endroits). |
+| `EXERCICES-PRATIQUE.md` | — | Ligne « Abonnements » dans le tableau + **exo 11** (listes abonnés/abonnements, API prête) + « Timeline Abonnements » dans Pour aller plus loin. |
+| `scripts/check-db.ts` | ⚡(v2.2) | **AJOUT utilitaire** : `bun run scripts/check-db.ts` — compte les lignes de chaque table (vérif rapide du seed). |
+| `CHANGELOG.md` | — | **AJOUT** : ce fichier. |
+
+**Aucune migration nécessaire** : le modèle `Abonnement` existait déjà dans le
+schéma depuis v2.0 (la table est créée par `bun run db:push` / le seed).
+
+## v2.1 — Doc uniquement
+
+| Fichier | Changement |
+|---|---|
+| `EXERCICES-PRATIQUE.md` | Ajout de l'exo 9 « colonne de navigation gauche » (idée de l'apprenti) — renumérotation de l'exo Aimés (10). |
+
+## v2.0 — Interactions : commentaires, likes, reposts, citations
+
+**Tout est branché de bout en bout (API + BDD + UI).**
+
+**Fichiers AJOUTÉS** (marqueur ⚡(v2.0) en tête de fichier) :
+
+| Fichier | Rôle |
+|---|---|
+| `prisma/schema.prisma` (modèles ajoutés) | `Like`, `Commentaire` (self-relation `repondAId`), `Repost`, `Abonnement`, `Post.citePostId` |
+| `src/lib/serialisation-post.ts` | sérialiseur partagé Post → JSON (compteurs, drapeaux, citation récursive) |
+| `src/app/api/posts/[id]/aimer/route.ts` | POST/DELETE like (route de référence) |
+| `src/app/api/posts/[id]/commentaires/route.ts` | GET liste plate + POST commentaire/réponse (aplati à 1 niveau façon X) |
+| `src/app/api/posts/[id]/repartager/route.ts` | POST/DELETE repost sans texte |
+| `src/hooks/use-aimer-post.ts` | hook like optimiste |
+| `src/hooks/use-repartager-post.ts` | hook repost optimiste |
+| `src/components/posts/zone-commentaires.tsx` | zone commentaires + fils indentés + « En réponse à @x » |
+| `src/components/posts/menu-repost.tsx` | menu Reposter/Citer + composeur de citation |
+| `scripts/seed.ts` (interactions) | likes, commentaires imbriqués, repost, abonnements, citation de test |
+
+**Fichiers MODIFIÉS** (marqueurs ⚡(v2.0) au-dessus des blocs concernés) :
+
+| Fichier | Bloc marqué |
+|---|---|
+| `src/types/index.ts` | compteurs/drapeaux `PostAvecAuteur`, `citePost`, `CommentaireAvecAuteur` |
+| `src/app/api/posts/route.ts` | GET enrichi (compteurs + drapeaux anti-N+1), POST citation (`citePostId`) |
+| `src/app/api/posts/[id]/route.ts` | GET enrichi (drapeaux aimé/repartagé) |
+| `src/components/posts/carte-post.tsx` | POST CITÉ (« carte dans la carte » **cliquable** vers `/post/[id]`) + like/repost branchés |
+| `src/components/posts/carte-post-detaillee.tsx` | POST CITÉ version détail + zone commentaires + actions |
+
+**Repost avec texte — réponse à la question « aperçu + clic ? »** : OUI, c'est
+déjà le système actuel. Un post-citation affiche le post d'origine en bas de
+son texte (avatar, @pseudo, date, texte tronqué dans le fil / complet en page
+détail, mini-grille d'images), le tout dans un `<Link>` vers `/post/[id]` du
+post cité — et si le post d'origine a été supprimé : « Cette publication cite
+un post qui n'existe plus » (`onDelete: SetNull`).
+
+## v1.x — Remise en route (avant les marqueurs)
+
+Étape historique, sans marqueurs ⚡ (les corrections de l'époque sont notées
+dans le code avec des commentaires `🛠 BUG CORRIGÉ` / `📌`) :
+
+- dépendances manquantes réinstallées (jsonwebtoken, vaul, sharp, @radix-ui/*)
+- moteur Prisma Windows → régénéré pour Linux (client dans `src/generated`)
+- base SQLite de dev + `scripts/seed.ts` (3 utilisateurs : awa / moussa / khadija,
+  mot de passe `motdepasse123`)
+- correctifs auth (inscription/connexion/deconnexion/me), feed, composeur,
+  grille d'images, page profil, menu options
+- résumé : voir `GUIDE-INSTALLATION-COMPLET.md` et `INSTALLATION-ETAPE2.md`

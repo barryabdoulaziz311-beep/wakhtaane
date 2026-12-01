@@ -1,0 +1,99 @@
+// ============================================================================
+//  SCHÉMA PRISMA — Wakhtâane (publications/actus)
+// ============================================================================
+//
+//  Ce fichier décrit la structure de la base de données.
+//  Prisma le lit et génère un client TypeScript typé qu'on utilise dans
+//  les API routes via `import { db } from "@/lib/db"`.
+//
+//  ⚙️  POUR APPLIQUER LES MODIFICATIONS :
+//      bun run db:push     →  pousse le schéma vers la BDD (dev only)
+//      bun run db:generate →  régénère le client Prisma
+//
+//  📌  MVP : on ne déclare que Utilisateur, Post et Media (suffisant pour
+//           « créer un compte + publier texte + images »). Les modèles
+//           Like, Commentaire, Abonnement seront ajoutés plus tard.
+// ============================================================================
+
+// Générateur : on utilise le client Prisma classique (prisma-client-js)
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Source de données : SQLite en dev (fichier local), PostgreSQL en prod
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+//  MODÈLE : Utilisateur
+// ----------------------------------------------------------------------------
+//  Représente un utilisateur inscrit. Un utilisateur peut :
+//  - publier des posts (relation `posts`)
+//  - avoir une image de profil (optionnelle)
+//
+//  Plus tard on ajoutera : commentaires, likes, abonnements...
+// ============================================================================
+model Utilisateur {
+  id          String   @id @default(cuid()) // identifiant unique (cuid = lisible + unique)
+  email       String   @unique              // email de connexion
+  pseudo      String   @unique              // @pseudo style Twitter
+  prenoms     String                        // prénom(s) affiché(s)
+  nom         String?                       // nom de famille (optionnel)
+  motDePasse  String                        // hashé avec bcrypt (JAMAIS en clair)
+  imageProfil String?                       // chemin ou URL (Cloudinary en prod)
+  couleur     String   @default("#0d9488")  // couleur d'avatar par défaut (teal)
+  initiales   String                        // 2 lettres dérivées du prénom (avatar de secours)
+  bio         String?                       // courte biographie (plus tard)
+  createdAt   DateTime @default(now())      // date d'inscription
+  updatedAt   DateTime @updatedAt           // mise à jour auto
+
+  // Relation : un utilisateur possède plusieurs posts
+  // `onDelete: Cascade` → si on supprime l'utilisateur, ses posts disparaissent aussi
+  posts Post[]
+}
+
+// ============================================================================
+//  MODÈLE : Post
+// ----------------------------------------------------------------------------
+//  Une publication dans le feed. Contient du texte (obligatoire) et
+//  potentiellement des images (relation `medias`).
+//
+//  Limite de texte visée : ~500 caractères (validé côté API, pas côté BDD).
+// ============================================================================
+model Post {
+  id        String   @id @default(cuid())
+  auteurId  String                          // FK vers Utilisateur.id
+  contenu   String                          // texte du post
+  createdAt DateTime @default(now())        // date de création
+  updatedAt DateTime @updatedAt
+
+  // Relation inverse : le post appartient à un utilisateur
+  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Cascade)
+
+  // Médias attachés (jusqu'à 4 images — limite gérée côté API)
+  medias Media[]
+
+  // Index sur createdAt pour accélérer le tri par date (le feed est trié par date décroissante)
+  @@index([createdAt])
+}
+
+// ============================================================================
+//  MODÈLE : Media
+// ----------------------------------------------------------------------------
+//  Une image attachée à un post. On stocke son URL (locale en dev,
+//  Cloudinary en prod) et sa position (ordre d'affichage dans la grille).
+// ============================================================================
+model Media {
+  id        String @id @default(cuid())
+  postId    String                       // FK vers Post.id
+  url       String                       // chemin/URL de l'image
+  ordre     Int                          // position 0-3 (pour la grille)
+  largeur   Int?                         // dimensions originales (optionnel)
+  hauteur   Int?
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId]) // index pour récupérer rapidement les médias d'un post
+}
