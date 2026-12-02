@@ -14,6 +14,13 @@
 //  Puis quelques interactions : likes, des commentaires, un repost, un
 //  abonnement… et une CITATION (repost avec texte) pour tester le rendu.
 //
+// ⚡(v2.8) — les VUES font leur entrée : chaque post reçoit un compteur de
+//  départ (réaliste, pour que l'UI ne montre pas que des zéros) ET on crée
+//  quelques lignes dans VuePost — le registre de dédoublonnage. Les chiffres
+//  de départ sont volontairement plus grands que le nombre de lignes : le
+//  seed SIMULE une app qui tournerait déjà depuis des semaines. Dans la vraie
+//  vie, le compteur ne bouge QUE via POST /api/posts/[id]/vue.
+//
 //  Remarque technique : on importe le client Prisma directement depuis
 //  src/generated/prisma (pas depuis @/lib/db) pour éviter que bun ait à
 //  résoudre l'alias "@/" — bun ne lit pas tsconfig.json pour les scripts.
@@ -28,6 +35,8 @@ async function main() {
   console.log("→ Nettoyage des tables (dev)…");
   // Ordre important : les enfants d'abord (sinon les cascades feraient le job,
   // mais on est explicite pour voir la logique de dépendance).
+  // ⚡(v2.8) — VuePost nettoyée aussi (enfant de Post ET Utilisateur).
+  await db.vuePost.deleteMany();
   await db.commentaire.deleteMany();
   await db.like.deleteMany();
   await db.repost.deleteMany();
@@ -83,6 +92,7 @@ async function main() {
   const postAwa1 = await db.post.create({
     data: {
       auteurId: awa.id,
+      vues: 34, // ⚡(v2.8) — compteur de départ (démo)
       contenu:
         "Première publication sur Wakhtâane ! Ravi de vous retrouver ici.\nOn dit wakhâl dara — racontez ce qui vous tient à cœur !",
     },
@@ -91,6 +101,7 @@ async function main() {
   const postAwa2 = await db.post.create({
     data: {
       auteurId: awa.id,
+      vues: 12, // ⚡(v2.8)
       contenu:
         "Petit café au quartier ce matin. Dakar ne dort jamais, même à 6 h le marché est déjà plein.",
     },
@@ -99,6 +110,7 @@ async function main() {
   const postMoussa1 = await db.post.create({
     data: {
       auteurId: moussa.id,
+      vues: 21, // ⚡(v2.8)
       contenu:
         "Journée code : j'ai appris les composants serveur de Next.js. Une merveille — les données se chargent AVANT d'envoyer le HTML au navigateur !",
     },
@@ -107,6 +119,7 @@ async function main() {
   const postMoussa2 = await db.post.create({
     data: {
       auteurId: moussa.id,
+      vues: 47, // ⚡(v2.8)
       contenu:
         "Test des likes maintenant. Allez-y, cliquez sur le cœur sous ce post : la mise à jour optimiste vous surprendra.",
     },
@@ -115,6 +128,7 @@ async function main() {
   const postKhadija = await db.post.create({
     data: {
       auteurId: khadija.id,
+      vues: 18, // ⚡(v2.8)
       contenu:
         "Un classique du cinéma sénégalais à revoir absolument : « Touki-Bouki » de Djibril Diop Mambéty. Chef-d'œuvre.",
     },
@@ -125,6 +139,7 @@ async function main() {
   await db.post.create({
     data: {
       auteurId: khadija.id,
+      vues: 9, // ⚡(v2.8)
       contenu: "Voilà exactement ce que je ressens en cours d'algo.",
       citePostId: postMoussa2.id,
     },
@@ -187,6 +202,22 @@ async function main() {
     ],
   });
 
+  // ⚡(v2.8) — Quelques VUES enregistrées (le registre de dédoublonnage).
+  // Grâce à elles, si tu te connectes en « awa » et que tu restes 1 seconde
+  // devant le post de Moussa sur les likes : l'API répondra « déjà vue » et
+  // le compteur ne bougera PAS — la preuve que le dédoublonnage marche.
+  // (Les compteurs de départ ci-dessus sont plus élevés : ils simulent une
+  //  app qui tourne depuis des semaines, avec des visiteurs désormais partis.)
+  await db.vuePost.createMany({
+    data: [
+      { postId: postMoussa2.id, utilisateurId: awa.id },  // awa a déjà vu le post likes
+      { postId: postKhadija.id, utilisateurId: awa.id },  // …et le post cinéma
+      { postId: postAwa1.id, utilisateurId: moussa.id },  // moussa a vu le 1er post d'awa
+      { postId: postAwa1.id, utilisateurId: khadija.id }, // khadija aussi
+      { postId: postKhadija.id, utilisateurId: moussa.id },
+    ],
+  });
+
   const resume = {
     utilisateurs: await db.utilisateur.count(),
     posts: await db.post.count(),
@@ -194,6 +225,7 @@ async function main() {
     commentaires: await db.commentaire.count(),
     reposts: await db.repost.count(),
     abonnements: await db.abonnement.count(),
+    vuesEnregistrees: await db.vuePost.count(), // ⚡(v2.8)
   };
   console.log("Seed terminé :", resume);
   console.log("\nConnexion de test :");
