@@ -26,6 +26,120 @@
 
 ---
 
+## v2.12 — La version « chasse aux bugs » (retours du premier vrai usage)
+
+**Le contexte** : la v2.11 est en ligne, le build passe, les vues
+fonctionnent — place au premier retour d'usage réel. Cette version corrige
+QUATRE bugs signalés et ajoute DEUX confort de saisie. Chaque correction a
+été **testée en local avec un vrai navigateur** (mesures de position + scénario
+complet de commentaires), voir LISEZ-MOI-V2.12.md pour les détails.
+
+### 1. 🛠 BUG — La barre haute sur desktop : les options coincées à gauche
+
+**Le symptôme** : sur grand écran, la recherche, le bouton thème, le « + » et
+l'avatar restaient collés au logo, à GAUCHE de la barre (ils ne touchaient
+presque jamais le bord droit).
+
+**La cause** : le ressort `flex-1` qui pousse le bloc de droite… était
+`md:hidden` — invisible sur desktop. Il ne poussait donc rien.
+
+| Fichier | Changement |
+|---|---|
+| `src/components/layout/barre-haute.tsx` | ⚡(v2.12) — le ressort devient `flex-1` sans condition : le bloc d'actions est poussé au bord DROIT sur tous les écrans. Le nom reste centré (pattern absolute v2.11), le menu à gauche. **Mesuré au pixel** : centre du nom = 640/640 sur un écran de 1280 px, avatar à 16 px du bord droit ; sur mobile 390 px, centre 195/195. |
+
+### 2. 🛠 BUG — La carte de post : contenu collé + actions tassées à gauche
+
+**Les symptômes** : (a) le texte/images du post était presque collé à la ligne
+d'identité (avatar + nom) ; (b) la ligne d'actions (commenter, repartager,
+aimer, vues) ne s'étalait que sur les 2/3 de la carte, tassée à gauche.
+
+| Fichier | Changement |
+|---|---|
+| `src/components/posts/carte-post.tsx` | ⚡(v2.12) — (a) `mt-1.5` → `mt-3` : le contenu respire sous l'en-tête ; (b) suppression du `max-w-md` sur la ligne d'actions : `justify-between` s'applique maintenant à TOUTE la largeur de la carte (mesuré : ligne de 782 px sur une carte de 814 px, 4 actions réparties de 145 à 927 px). |
+
+### 3. 🛠 BUG — Supprimer / Modifier un post depuis le fil = navigation parasite
+
+**Les symptômes** (les deux ont la MÊME cause) :
+- « Supprimer » → le post disparaît MAIS la page bascule sur `/post/[id]` du
+  post supprimé → **Not Found**, il fallait faire retour ;
+- « Modifier » → le modal s'ouvrait puis se fermait tout seul, et on se
+  retrouvait sur la page détail du post.
+
+**La cause** : le bouton « ... » vit DANS la `<article onClick={allerPost}>`
+de la carte (cliquer la carte ouvre le post — voulu). Le clic sur « ... »
+remontait donc jusqu'à l'article → `router.push(/post/[id])` partait PENDANT
+que le menu s'ouvrait. Pour « Supprimer » : navigation + suppression → page
+d'un post mort. Pour « Modifier » : le modal s'ouvrait dans le fil, puis la
+navigation remplaçait le fil par la page détail → le modal disparaissait
+avec lui.
+
+| Fichier | Changement |
+|---|---|
+| `src/components/posts/menu-options-post.tsx` | ⚡(v2.12) — `onClick={(e) => e.stopPropagation()}` sur le déclencheur « ... » : le clic ouvre le menu, POINT. |
+| `src/components/posts/carte-post.tsx` | ⚡(v2.12) — ceinture et bretelles : `stopperPropagation` aussi sur l'enveloppe du menu. |
+
+**Testé de bout en bout** : publier → « ... » → URL inchangée → Modifier →
+modal ouvert, URL inchangée → Échap → toujours le fil → « ... » → Supprimer →
+confirm → post disparu, URL TOUJOURS le fil. Plus aucune page Not Found.
+
+### 4. 🛠 BUG — Répondre à une réponse : le mauvais destinataire (le bug Moussa/Awa)
+
+**Le symptôme** : Moussa commente, Awa répond à Moussa, Khadija clique
+« Répondre » sur LA RÉPONSE D'AWA → la saisie affiche « En réponse à
+**@moussa** » et l'étiquette publie « en réponse à @moussa ». 
+
+**La cause (double)** :
+1. côté client, le bouton « Répondre » des réponses appelait
+   `demarrerReponse(racine)` — toujours la racine du fil, jamais la réponse
+   cliquée ;
+2. côté API, le POST **aplatissait** les réponses-à-réponses vers la racine
+   (`parentFinalId = parent.repondAId ?? parent.id`) : la BDD elle-même
+   perdait le vrai destinataire.
+
+**La correction** : l'API enregistre désormais le parent DIRECT, et c'est le
+client qui fait le regroupement visuel. Le fil reste à 1 niveau d'indentation
+(façon X), mais l'étiquette « en réponse à @… » montre le VRAI destinataire.
+
+| Fichier | Changement |
+|---|---|
+| `src/app/api/posts/[id]/commentaires/route.ts` | ⚡(v2.12) — plus d'aplatissement : `parentFinalId = parent.id` (le parent direct). Vérification « même post » conservée. |
+| `src/components/posts/zone-commentaires.tsx` | ⚡(v2.12) — (a) `demarrerReponse(reponse)` au lieu de la racine ; (b) nouvelle fonction `racineDe()` : remonte la chaîne `repondAId` pour ranger chaque réponse sous sa racine (garde-fou 100 itérations) ; (c) nouvelle prop `pseudoParentDirect` : l'étiquette n'apparaît QUE pour les réponses aux réponses (répondre au 1er commentaire du fil reste évident, pas d'étiquette). |
+
+**Compatibilité** : aucun changement de schéma (la colonne `repondAId`
+existait). Les ANCIENNES données (aplaties vers la racine) restent
+compatibles — leur chaîne ne fait qu'un maillon. **Testé** : Moussa (racine)
+→ Awa répond → Khadija répond à Awa → l'API renvoie « en réponse à @awa »
+avec parent direct = le commentaire d'Awa. AVANT, ce même scénario renvoyait
+« en réponse à @moussa ».
+
+### 5. ✨ CONfort — Inscription : confirmer le mot de passe + afficher/masquer
+
+| Fichier | Changement |
+|---|---|
+| `src/components/auth/formulaire-inscription.tsx` | ⚡(v2.12) — nouveau champ « Confirmer le mot de passe » : vérifié EN LOCAL avant tout envoi (les deux doivent être identiques, message sous le champ, l'API n'est même pas contactée — ce champ ne part jamais vers le serveur). Bouton œil (Eye/EyeOff) sur les DEUX champs : `type="text" ↔ "password"`, `type="button"` pour ne pas soumettre, `pr-10` pour la place de l'icône. |
+| `src/components/auth/formulaire-connexion.tsx` | ⚡(v2.12) — le même bouton œil sur le mot de passe de connexion (confort + cohérence). |
+
+**Testé** : mots de passe différents → message « Les deux mots de passe ne
+correspondent pas », aucun compte créé ; œil → le champ passe bien en
+`text` puis redevient `password` ; comptes identiques → compte créé et
+redirection vers le fil.
+
+### 6. Les deux zips de cette version
+
+- **`wakhtaane-v2.12-netlify.zip`** — les fichiers modifiés par la v2.12
+  SEULEMENT (ton dépôt est cohérent en v2.11, le build passe) : à extraire
+  PAR-DESSUS le dossier `wakhtaane-netlify` puis `git add . && git commit
+  && git push` → Netlify rebuild.
+- **`wakhtaane-v2.12-local.zip`** — le projet COMPLET pour ta version locale :
+  toutes les fonctionnalités à jour (v2.12 comprises), MAIS l'onglet « Aimés »
+  du profil remis à l'état d'EXERCICE (placeholder) comme avant la v2.9 —
+  c'est l'exo 10, il reste le tien. Les 4 fichiers concernés sont les
+  versions d'avant-v2.9 ; tout le reste est à l'état v2.12. Voir
+  LISEZ-MOI-V2.12.md, section « projet local », pour la marche à suivre et
+  la liste des fichiers à sauvegarder si tu as déjà avancé d'autres exos.
+
+---
+
 ## v2.11 — Nom de l'app centré + remise d'aplomb du dépôt (zip complet)
 
 **Le contexte** : après un téléversement partiel des fichiers v2.9 sur GitHub,

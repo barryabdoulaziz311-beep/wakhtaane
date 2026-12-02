@@ -5,6 +5,13 @@
 //  POST /api/auth/inscription. En cas de succès, l'API pose le cookie
 //  d'auth et on redirige vers la page demandée (ou /).
 //
+//  ⚡(v2.12) — DEUX ajouts de confort/sécurité :
+//   - un champ « Confirmer le mot de passe » : vérifié EN LOCAL avant
+//     l'envoi (les deux mots de passe doivent être identiques — l'API ne
+//     connaît jamais ce champ, il n'est pas transmis) ;
+//   - un bouton œil (Eye/EyeOff) sur les DEUX champs de mot de passe pour
+//     afficher/masquer la saisie — aussi ajouté sur la page connexion.
+//
 //  Points pédagogiques :
 //    - useState pour chaque champ + états de chargement/erreur
 //    - fetch POST avec credentials: "include" (pour les cookies)
@@ -21,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/layout/logo";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 
 export function FormulaireInscription() {
@@ -34,6 +41,14 @@ export function FormulaireInscription() {
   const [pseudo, setPseudo] = useState("");
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
+  // ⚡(v2.12) — la confirmation du mot de passe (vérifiée en LOCAL uniquement,
+  // ce champ n'est JAMAIS envoyé à l'API)
+  const [confirmationMotDePasse, setConfirmationMotDePasse] = useState("");
+
+  // ⚡(v2.12) — afficher/masquer chaque champ de mot de passe (un état par
+  // champ : on peut afficher le 1er et garder le 2e masqué, ou l'inverse)
+  const [montrerMotDePasse, setMontrerMotDePasse] = useState(false);
+  const [montrerConfirmation, setMontrerConfirmation] = useState(false);
 
   // Etat de l'interface (chargement, erreurs champ par champ)
   const [enCours, setEnCours] = useState(false);
@@ -52,6 +67,16 @@ export function FormulaireInscription() {
    */
   async function gererSoumission(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+
+    // ⚡(v2.12) — VALIDATION LOCALE de la confirmation : avant TOUT envoi,
+    // les deux mots de passe doivent être identiques. Si ce n'est pas le
+    // cas → message sous le champ, et on s'arrête là (l'API n'est même
+    // pas contactée, pas de création de compte à moitié validée).
+    if (motDePasse !== confirmationMotDePasse) {
+      setErreurs({ confirmation: "Les deux mots de passe ne correspondent pas" });
+      return;
+    }
+
     setEnCours(true);
     setErreurs({}); // reset des erreurs précédentes
 
@@ -182,23 +207,85 @@ export function FormulaireInscription() {
             )}
           </div>
 
-          {/* Mot de passe */}
+          {/* Mot de passe
+              ⚡(v2.12) — bouton œil pour afficher/masquer la saisie :
+              - l'icône est positionnée en absolute DANS le champ (right-3),
+                comme le « @ » du pseudo mais à droite ;
+              - type={montrerMotDePasse ? "text" : "password"} : le type du
+                champ change au clic — "text" montre tout, "password" masque ;
+                l'icône affichée est l'INVERSE de l'état (un œil barré quand
+                c'est masqué : « clique pour voir ») ;
+              - type="button" : sans lui, dans un formulaire, le clic
+                soumettrait le formulaire ! */}
           <div className="space-y-1.5">
             <Label htmlFor="motDePasse">Mot de passe *</Label>
-            <Input
-              id="motDePasse"
-              type="password"
-              value={motDePasse}
-              onChange={(e) => setMotDePasse(e.target.value)}
-              placeholder="Au moins 6 caractères"
-              disabled={enCours}
-              required
-              autoComplete="new-password"
-              minLength={6}
-            />
+            <div className="relative">
+              <Input
+                id="motDePasse"
+                type={montrerMotDePasse ? "text" : "password"}
+                value={motDePasse}
+                onChange={(e) => {
+                  setMotDePasse(e.target.value);
+                  // retaper le mot de passe efface l'erreur de confirmation
+                  if (erreurs.confirmation) setErreurs({});
+                }}
+                placeholder="Au moins 6 caractères"
+                disabled={enCours}
+                required
+                autoComplete="new-password"
+                minLength={6}
+                className="pr-10" // place pour l'œil (sinon le texte passe dessous)
+              />
+              <button
+                type="button"
+                onClick={() => setMontrerMotDePasse((v) => !v)}
+                aria-label={montrerMotDePasse ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                {montrerMotDePasse ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
             {erreurs.motDePasse && (
               <p className="text-xs text-destructive flex items-center gap-1">
                 <AlertCircle className="h-3 w-3" /> {erreurs.motDePasse}
+              </p>
+            )}
+          </div>
+
+          {/* Confirmer le mot de passe — ⚡(v2.12) NOUVEAU CHAMP
+              Même bouton œil que ci-dessus. La vérification « identique au
+              1er champ » se fait en local dans gererSoumission ; l'erreur
+              s'affiche ici, sous ce champ (clé « confirmation »). */}
+          <div className="space-y-1.5">
+            <Label htmlFor="confirmationMotDePasse">Confirmer le mot de passe *</Label>
+            <div className="relative">
+              <Input
+                id="confirmationMotDePasse"
+                type={montrerConfirmation ? "text" : "password"}
+                value={confirmationMotDePasse}
+                onChange={(e) => {
+                  setConfirmationMotDePasse(e.target.value);
+                  // retaper la confirmation efface l'erreur (on retente !)
+                  if (erreurs.confirmation) setErreurs({});
+                }}
+                placeholder="Retape ton mot de passe"
+                disabled={enCours}
+                required
+                autoComplete="new-password"
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setMontrerConfirmation((v) => !v)}
+                aria-label={montrerConfirmation ? "Masquer la confirmation" : "Afficher la confirmation"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                {montrerConfirmation ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {erreurs.confirmation && (
+              <p className="text-xs text-destructive flex items-center gap-1">
+                <AlertCircle className="h-3 w-3" /> {erreurs.confirmation}
               </p>
             )}
           </div>

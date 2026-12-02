@@ -9,10 +9,19 @@
 //  POST → publier un commentaire OU UNE RÉPONSE à un commentaire.
 //         Corps : { contenu: string, repondAId?: string | null }
 //
-//  RÈGLE D'APLATISSEMENT (façon X) : si on répond à une RÉPONSE, la réponse
-//  se range quand même sous la RACINE du fil. Concrètement, si le parent
-//  visé a lui-même un repondAId, on remonte au parent du parent.
-//  → le fil ne fait JAMAIS plus d'un niveau de profondeur.
+//  ⚡(v2.12) — FINI L'APLATISSEMENT CÔTÉ SERVEUR. Avant, si tu répondais à
+//  une RÉPONSE (ex. la réponse d'Awa sous le commentaire de Moussa), le
+//  serveur remplaçait le parent par la RACINE du fil : la BDD retenait
+//  « réponse à Moussa » au lieu de « réponse à Awa » → l'étiquette
+//  « en réponse à @… » affichait TOUJOURS la mauvaise personne.
+//
+//  Désormais le serveur enregistre le parent DIRECT (celui sur lequel tu
+//  as cliqué « Répondre »), et c'est le CLIENT qui regroupe les réponses
+//  sous leur racine pour l'affichage (le fil reste à 1 niveau visuel,
+//  façon X) tout en affichant le VRAI destinataire. Aucun changement de
+//  schéma : la colonne repondAId existait déjà, et les anciennes données
+//  (aplaties vers la racine) restent compatibles — remonter la chaîne
+//  s'arrête immédiatement, c'est tout.
 //
 //  RÉPONSE GET  (200) : { ok: true, donnees: { commentaires: [...], total } }
 //  RÉPONSE POST (201) : { ok: true, message: "Commentaire publié",
@@ -181,13 +190,15 @@ export async function POST(
     //    Deux vérifications indispensables :
     //      a) il appartient bien AU MÊME POST (sinon n'importe quel id
     //         suffirait à greffer un commentaire sur un autre fil !)
-    //      b) aplatissage : si le parent est lui-même une réponse, on remonte
-    //         à sa racine → le fil reste à 1 niveau de profondeur.
+    //      b) ⚡(v2.12) on garde le parent DIRECT (plus d'aplatissement vers
+    //         la racine) : c'est lui qui donne l'étiquette « en réponse à
+    //         @… » — le regroupement visuel sous la racine, lui, se fait
+    //         côté client (zone-commentaires.tsx).
     let parentFinalId: string | null = null;
     if (repondAId) {
       const parent = await db.commentaire.findUnique({
         where: { id: repondAId },
-        select: { id: true, postId: true, repondAId: true },
+        select: { id: true, postId: true },
       });
 
       if (!parent || parent.postId !== id) {
@@ -197,8 +208,8 @@ export async function POST(
         );
       }
 
-      // Aplatissage : réponse à une réponse → réponse à la RACINE
-      parentFinalId = parent.repondAId ?? parent.id;
+      // ⚡(v2.12) — le parent DIRECT, tel quel (plus de remontée à la racine)
+      parentFinalId = parent.id;
     }
 
     // 7. Création (repondAId: null pour une racine) + rechargement complet

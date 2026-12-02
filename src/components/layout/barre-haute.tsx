@@ -9,8 +9,10 @@
 //   [Droite]  [🔍 recherche — desktop lg+] [🌙 toggle thème] [+] [Avatar ▾]
 //
 //  Comportement responsive :
-//   - Mobile  : menu + nom centré + avatar (le reste est masqué)
-//   - Desktop : tout est visible
+//   - Mobile  : menu + nom centré + actions à droite (recherche masquée)
+//   - Desktop : ⚡(v2.12) le bloc d'actions est poussé au bord DROIT
+//               (ressort flex-1 toujours visible — avant, il était md:hidden
+//               et les options restaient collées au logo à gauche)
 //
 //  Le bouton [≡] ouvre un menu latéral (Drawer) — pour l'instant presque vide,
 //  on ajoutera les options au fur et à mesure (profil, paramètres...).
@@ -175,11 +177,13 @@ export function BarreHaute({ utilisateur, onOuvrirModal }: BarreHauteProps) {
         </div>
 
         {/* ====================== MILIEU : respiration ====================== */}
-        {/* Deux flex-1 symétriques (gauche déjà occupée par le bloc ci-dessus
-            côté flux) — celui-ci équilibre la barre sur mobile pour que le
-            nom centré ne soit pas gêné par les boutons de droite. Sur lg+,
-            la recherche prend le relais à droite (voir plus bas). */}
-        <div className="flex-1 md:hidden" />
+        {/* ⚡(v2.12) — BUG CORRIGÉ : ce ressort était « md:hidden », donc
+            invisible sur desktop → la recherche, le thème, le « + » et
+            l'avatar restaient collés au logo, à GAUCHE de la barre.
+            Désormais flex-1 SANS CONDITION : le bloc de droite est poussé
+            au bord DROIT sur tous les écrans, le nom reste centré
+            (absolute left-1/2), le menu à gauche. */}
+        <div className="flex-1" />
 
         {/* ====================== DROITE : Actions ====================== */}
         <div className="flex items-center gap-1">

@@ -3,6 +3,9 @@
 // ----------------------------------------------------------------------------
 //  Formulaire de connexion. Envoie les données à POST /api/auth/connexion.
 //  Accepte soit l'email soit le pseudo comme identifiant.
+//
+//  ⚡(v2.12) — bouton œil (Eye/EyeOff) pour afficher/masquer le mot de
+//      passe, le même que sur la page inscription (confort + cohérence).
 // ============================================================================
 
 "use client";
@@ -15,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/layout/logo";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 
 export function FormulaireConnexion() {
@@ -26,6 +29,8 @@ export function FormulaireConnexion() {
   const [motDePasse, setMotDePasse] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // ⚡(v2.12) — afficher/masquer le mot de passe (œil)
+  const [montrerMotDePasse, setMontrerMotDePasse] = useState(false);
 
   // Page vers laquelle rediriger après connexion (?suivant=...)
   const redirection = params.get("suivant") || "/";
@@ -88,16 +93,30 @@ export function FormulaireConnexion() {
             />
           </div>
 
+          {/* ⚡(v2.12) — bouton œil : même pattern que l'inscription
+              (icône absolute à droite du champ, type button pour ne pas
+              soumettre le formulaire au clic). */}
           <div className="space-y-1.5">
             <Label htmlFor="motDePasse">Mot de passe</Label>
-            <Input id="motDePasse" type="password"
-              value={motDePasse}
-              onChange={(e) => setMotDePasse(e.target.value)}
-              placeholder="••••••••"
-              disabled={enCours}
-              required
-              autoComplete="current-password"
-            />
+            <div className="relative">
+              <Input id="motDePasse" type={montrerMotDePasse ? "text" : "password"}
+                value={motDePasse}
+                onChange={(e) => setMotDePasse(e.target.value)}
+                placeholder="••••••••"
+                disabled={enCours}
+                required
+                autoComplete="current-password"
+                className="pr-10" // place pour l'œil
+              />
+              <button
+                type="button"
+                onClick={() => setMontrerMotDePasse((v) => !v)}
+                aria-label={montrerMotDePasse ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                {montrerMotDePasse ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {/* Affichage de l'erreur générale */}

@@ -13,6 +13,21 @@
 //   - bouton « Répondre » sur chaque commentaire → la zone de saisie
 //     passe en mode « En réponse à @pseudo » (annulable)
 //   - états chargement (skeletons) / vide / erreur / liste
+//
+//  ⚡(v2.12) — BUG CORRIGÉ (le bug Moussa/Awa) : quand on cliquait
+//      « Répondre » sur la réponse d'Awa (elle-même réponse au commentaire
+//      de Moussa), la saisie passait en mode « En réponse à @moussa » !
+//      Deux causes, deux corrections :
+//       1) le bouton Répondre des réponses appelait demarrerReponse(racine)
+//          au lieu de demarrerReponse(reponse) → désormais on répond à LA
+//          réponse cliquée ;
+//       2) l'API aplatissait les réponses-à-réponses vers la racine (voir
+//          route.ts) → désormais elle garde le parent DIRECT, et c'est ce
+//          composant qui regroupe sous la racine (fonction racineDe) tout
+//          en affichant le VRAI destinataire (« en réponse à @awa »).
+//      Le fil reste visuellement à 1 niveau (façon X) : les réponses de
+//      réponses s'affichent au même niveau d'indentation, avec l'étiquette
+//      du destinataire direct pour s'y retrouver.
 // ============================================================================
 
 "use client";
@@ -180,34 +195,55 @@ export function ZoneCommentaires({postId, utilisateur}: ZoneCommentairesProps) {
   /**
    * Construit l'arbre des fils de discussion depuis la liste PLATE de
    * l'API — useMemo : le calcul ne refait que si la liste change.
+   *
+   * ⚡(v2.12) — L'API enregistre désormais le parent DIRECT (plus
+   * d'aplatissement serveur) : une réponse à une réponse peut donc avoir
+   * un parent qui n'est PAS une racine. Pour garder le fil à UN niveau
+   * visuel (façon X), on REMONTE la chaîne repondAId → repondAId → …
+   * jusqu'à la racine, et on range la réponse sous elle.
+   * Compatible avec les ANCIENNES données (aplaties vers la racine) :
+   * leur chaîne ne fait qu'un maillon, la remontée s'arrête immédiatement.
    */
   const fils: FilCommentaire[] = useMemo(() => {
-    /*
-      fils contient le résultat final.
-      Son type est FilCommentaire[] (un tableau de fils de discussion).
-      useMemo sert à éviter de refaire le calcul à chaque rendu.
-      Avec useMemo : il ne se relance que lorsque commentaires change.
-    */
+    // 0. ⚡(v2.12) — Table id → commentaire : pour remonter les filiations
+    //    sans refaire de find() à chaque étape (O(n) au lieu de O(n²)).
+    const parId = new Map(commentaires.map((c) => [c.id, c]));
 
-
-    // 1. Les racines (repondAId null), dans l'ordre du serveur (date asc)
-    const racines = commentaires.filter((c) => c.repondAId === null); // Tous les comm qui ne sont pas des réponses à un commentaire.
-
-    //2. Les réponses, rangées par id de leur parent
-    const reponsesParParent = new Map<string, CommentaireAvecAuteur[]>(); // string parentId; CommAvecAuteur[] liste réponses
-    for (const c of commentaires) { // POUR CHAQUE COMMENTAIRE
-      if (c.repondAId !== null) { // On garde seulement les réponses
-        const groupe = reponsesParParent.get(c.repondAId) ?? []; // Cherche : "quelles réponses sont déjà associées à ce parent ?"; // Récupère la liste des réponses déjà enregistrées; // pour ce parent. Si aucune n'existe encore, // on crée un tableau vide.
-        groupe.push(c);
-        reponsesParParent.set(c.repondAId, groupe);
+    // Remonte la chaîne des parents jusqu'à la RACINE du fil.
+    // Garde-fou : 100 itérations max (une boucle dans des données
+    // corrompues ne pourra jamais geler la page — on renvoie null = ignoré).
+    function racineDe(c: CommentaireAvecAuteur): CommentaireAvecAuteur | null {
+      let courant = c;
+      let gardeFou = 0;
+      while (courant.repondAId !== null && gardeFou < 100) {
+        const parent = parId.get(courant.repondAId);
+        if (!parent) return null; // parent absent de la liste (anormal) → on ignore
+        courant = parent;
+        gardeFou++;
       }
+      return courant.repondAId === null ? courant : null;
     }
 
-    //3. Chaque racine + SES réponses (les réponses de réponses ont déjà
-    //     été aplaties vers la racine PAR L'API - donc tout se range ici)
+    // 1. Les racines (repondAId null), dans l'ordre du serveur (date asc)
+    const racines = commentaires.filter((c) => c.repondAId === null);
+
+    // 2. Toutes les réponses (quel que soit leur niveau réel), rangées
+    //    par RACINE de fil — c'est le regroupement VISUEL façon X.
+    const reponsesParRacine = new Map<string, CommentaireAvecAuteur[]>();
+    for (const c of commentaires) {
+      if (c.repondAId === null) continue; // les racines ne se rangent pas
+      const racine = racineDe(c);
+      if (!racine) continue; // fil cassé (parent introuvable) : on n'affiche pas
+      const groupe = reponsesParRacine.get(racine.id) ?? [];
+      groupe.push(c); // ordre d'arrivée = ordre du serveur (date asc)
+      reponsesParRacine.set(racine.id, groupe);
+    }
+
+    // 3. Chaque racine + SES réponses (même les réponses de réponses,
+    //    toutes au même niveau d'indentation, avec leur étiquette)
     return racines.map((racine) => ({
       racine,
-      reponses: reponsesParParent.get(racine.id) ?? [],
+      reponses: reponsesParRacine.get(racine.id) ?? [],
     }));
   }, [commentaires]);
 
@@ -347,11 +383,24 @@ export function ZoneCommentaires({postId, utilisateur}: ZoneCommentairesProps) {
                     <CommentaireItem
                       key={reponse.id}
                       commentaire={reponse}
-                      surRepondre={() => demarrerReponse(racine)}
+                      // ⚡(v2.12) — BUG CORRIGÉ : on répond à LA RÉPONSE
+                      // sur laquelle on a cliqué, plus à la racine du fil.
+                      // Avant : demarrerReponse(racine) → « En réponse à
+                      // @moussa » même en répondant à la réponse d'Awa !
+                      surRepondre={() => demarrerReponse(reponse)}
                       peutRepondre={utilisateur !== null}
                       estReponse
+                      // ⚡(v2.12) — le VRAI destinataire pour l'étiquette :
+                      // on ne la montre QUE si le parent direct n'est PAS
+                      // la racine (répondre directement au 1er commentaire
+                      // du fil n'a pas besoin d'étiquette, c'est évident).
+                      pseudoParentDirect={
+                        reponse.repondAId !== racine.id
+                          ? reponse.repondAAuteurPseudo
+                          : null
+                      }
                     />
-                ))}
+                  ))}
             </div>
             )}
            </div>
@@ -375,10 +424,14 @@ interface CommentaireItemProps {
   surRepondre: () => void;
   peutRepondre: boolean;
   estReponse?: boolean; // false (défaut) = racine
+  // ⚡(v2.12) — pseudo du parent DIRECT (null = pas d'étiquette) :
+  // l'étiquette « en réponse à @x » n'apparaît que pour les réponses
+  // AUX RÉPONSES (quand le parent direct n'est pas la racine du fil).
+  pseudoParentDirect?: string | null;
 }
 
 
-function CommentaireItem({ commentaire: c, surRepondre, peutRepondre, estReponse = false }: CommentaireItemProps) {
+function CommentaireItem({ commentaire: c, surRepondre, peutRepondre, estReponse = false, pseudoParentDirect = null }: CommentaireItemProps) {
   return (
     <article className="py-3 flex gap-3">
       <Link href={`/profil/${c.auteur.pseudo}`} className="shrink-0" aria-label={`Voir le profil de ${c.auteur.pseudo}`}>
@@ -408,14 +461,16 @@ function CommentaireItem({ commentaire: c, surRepondre, peutRepondre, estReponse
             {formaterDateRelative(c.createdAt)}
           </time>
 
-          {/* Étiquette « En réponse à @x » sur les réponses (sauf si on
-              répond à la RACINE d'un fil où c'est déjà évident) */}
-          {estReponse && c.repondAAuteurPseudo &&(
+          {/* Étiquette « En réponse à @x » — ⚡(v2.12) : n'apparaît que
+              pour les réponses AUX RÉPONSES (pseudoParentDirect est fourni
+              par le parent UNIQUEMENT dans ce cas ; répondre directement
+              à la racine du fil n'a pas besoin d'étiquette, c'est évident). */}
+          {estReponse && pseudoParentDirect &&(
             <span className="text-xs text-muted-foreground flex items-center gap-0.5">
               <CornerDownRight className="h-3 w-3" />
               en réponse à
-              <Link href={`/profil/${c.repondAAuteurPseudo}`} className="hover:underline">
-                @{c.repondAAuteurPseudo}
+              <Link href={`/profil/${pseudoParentDirect}`} className="hover:underline">
+                @{pseudoParentDirect}
               </Link>
             </span>
           )}

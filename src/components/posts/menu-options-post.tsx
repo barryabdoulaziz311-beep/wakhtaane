@@ -16,6 +16,15 @@
 //      gestion des images existantes/nouvelles), qui appelle PATCH
 //      /api/posts/[id]. Le CRUD post est désormais complet : Créer (POST),
 //      Lire (GET), Modifier (PATCH), Supprimer (DELETE).
+//
+//  ⚡(v2.12) — BUG CORRIGÉ (le plus sournois de la série) : le déclencheur
+//      « ... » vit DANS la <article onClick={allerPost}> de CartePost. Le
+//      clic sur « ... » remontait donc jusqu'à l'article → navigation vers
+//      /post/[id] PENDANT que le menu s'ouvrait. Résultat : « Supprimer »
+//      → page Not Found (le post n'existe plus), « Modifier » → le modal
+//      s'ouvrait puis disparaissait (la page détail remplaçait le feed).
+//      Solution : e.stopPropagation() sur le déclencheur — le clic ouvre le
+//      menu, POINT, il ne navigue plus nulle part.
 // ============================================================================
 
 "use client";
@@ -99,11 +108,15 @@ export function MenuOptionsPost({ post, utilisateur }: MenuOptionsPostProps) {
 
   return (
     <DropdownMenu>
-      {/* Trigger : bouton rond avec l'icône « ... » (MoreHorizontal) */}
+      {/* Trigger : bouton rond avec l'icône « ... » (MoreHorizontal)
+          ⚡(v2.12) — onClick stopPropagation : sans lui, le clic traverse
+          le bouton et remonte jusqu'au <article onClick={allerPost}> de la
+          carte → navigation parasite vers la page détail (cf. bandeau). */}
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon"
           aria-label="Options du post"
           disabled={enCours}
+          onClick={(e) => e.stopPropagation()}
           className="rounded-full text-muted-foreground hover:text-foreground h-8 w-8"
         >
           <MoreHorizontal className="h-5 w-5" />

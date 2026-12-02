@@ -196,8 +196,14 @@ export function CartePost({ post, utilisateur }: CartePostProps) {
           </time>
         </div>
 
-        {/* Menu « ... » à droite (supprimer son post si on en est l'auteur) */}
-        <div className="shrink-0">
+        {/* Menu « ... » à droite (supprimer son post si on en est l'auteur)
+            ⚡(v2.12) — stopperPropagation sur l'enveloppe : le clic sur « ... »
+            ne doit PAS ouvrir la page détail du post (le <article> parent a
+            onClick={allerPost}). C'était la cause du bug « je supprime et
+            je me retrouve sur une page Not Found » : le clic naviguait VERS
+            la page détail pendant que le menu s'ouvrait, puis le post
+            supprimé → page introuvable. */}
+        <div className="shrink-0" onClick={stopperPropagation}>
           <MenuOptionsPost post={post} utilisateur={utilisateur} />
         </div>
       </div>
@@ -205,7 +211,10 @@ export function CartePost({ post, utilisateur }: CartePostProps) {
       {/* --- LIGNE 2 : le contenu du post — pleine largeur sous l'en-tête --- */}
       {/* whitespace-pre-wrap : conserve les retours à la ligne tapés par l'user */}
       {/* break-words : casse les mots très longs pour ne pas casser la mise en page */}
-      <div className="mt-1.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-break-word">
+      {/* ⚡(v2.12) — mt-3 (au lieu de mt-1.5) : plus d'air entre la ligne
+          d'identité (avatar + nom) et le contenu texte/images, la carte
+          respire mieux (retour utilisateur v2.11). */}
+      <div className="mt-3 text-[15px] leading-relaxed whitespace-pre-wrap wrap-break-word">
         {post.contenu}
       </div>
 
@@ -300,8 +309,13 @@ export function CartePost({ post, utilisateur }: CartePostProps) {
           sur l'icône. Exactement ce qu'on veut !
           ==================================================================== */}
 
-      {/* Ligne d'actions : like, commentaire, repartager, vues (placeholders) */}
-      <div className="mt-3 flex items-center justify-between max-w-md text-muted-foreground">
+      {/* Ligne d'actions : like, commentaire, repartager, vues
+          ⚡(v2.12) — BUG CORRIGÉ : plus de max-w-md ! Avec max-w-md, les 4
+          actions ne s'étalaient que sur les 2/3 de la carte (collées à
+          gauche sur les grands écrans). justify-between + pleine largeur :
+          les actions se répartissent maintenant TOUT l'espace disponible,
+          comme sur X. */}
+      <div className="mt-3 flex items-center justify-between text-muted-foreground">
 
         {/* BOUTON COMMENTER (couleur primaire/teal au hover) ouvre la page détail (zone commentaires) */}
         <div className="group flex items-center gap-1.5 cursor-pointer">
