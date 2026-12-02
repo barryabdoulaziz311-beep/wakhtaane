@@ -26,6 +26,159 @@
 
 ---
 
+## v2.9 — L'onglet « Aimés » du profil (exo 10, implémenté en ligne)
+
+**Une seule fonctionnalité, demandée explicitement** : le profil en ligne ne
+devait plus montrer « Bientôt disponible » sur le 4ᵉ onglet. L'exo 10 reste
+un exercice d'apprentissage EN LOCAL — sa solution est désormais visible dans
+le code (marquée ⚡(v2.9)), à comparer avec TA version quand tu voudras.
+
+**Aucun changement de schéma** : la table `Like` existait déjà — rien à
+pousser sur Neon, aucun `db push` nécessaire, aucun risque pour les données
+en ligne.
+
+| Fichier | Changement |
+|---|---|
+| `src/types/index.ts` | ⚡(v2.9) — `ProfilPublic.aimes?: PostAvecAuteur[]` (optionnel comme `commentaires`/`reposts` : seule la PAGE profil le remplit) |
+| `src/app/profil/[pseudo]/page.tsx` | ⚡(v2.9) — la requête de l'exo 10 : `db.like.findMany({ where: { utilisateurId: profilVisité }, include: { post: { include: INCLUDES_POST } } })` + tri JavaScript sur `post.createdAt` (le modèle Like n'a pas de date) + les IDs aimés ajoutés au calcul des drapeaux `aimeParMoi`/`repartageParMoi` du visiteur connecté |
+| `src/components/profil/contenu-onglet-profil.tsx` | ⚡(v2.9) — l'onglet « aimes » rend de vraies `CartePost` (comme « Publications ») + état vide avec cœur ; fin du placeholder |
+| `src/components/profil/page-profil-client.tsx` | ⚡(v2.9) — transmet `aimes={profil.aimes ?? []}` au contenu des onglets |
+
+**Le piège de l'exo, résolu dans le code** (à lire quand tu feras l'exo en
+local) :
+1. **le `where` vise le profil VISITÉ** (`utilisateurCible.id`), pas
+   l'utilisateur connecté ;
+2. **le tri** : pas de `orderBy` possible sur Like (pas de colonne date) →
+   tri JS après chargement ;
+3. **les drapeaux** : les cœurs des cartes de l'onglet Aimés doivent
+   refléter MES likes à moi (visiteur), pas ceux du profil — d'où l'ajout
+   des IDs aimés dans `idsPosts` avant les requêtes de drapeaux ;
+4. bonus v2.8 hérité : les cartes de cet onglet comptent les **vues**
+   comme partout (carte affichée 1 s → vue).
+
+---
+
+## v2.8 — Reprise locale + compteurs de vues + onglets profil + thème maison
+
+**Trois chantiers dans une livraison** : (1) débloquer le dev local cassé
+après le premier déploiement Netlify, (2) les compteurs de vues de bout en
+bout, (3) compléter les onglets de la page profil. Plus le remplacement de
+next-themes.
+
+### 1. Le dev local cassé (l'incident, et le vaccin)
+
+**Symptômes** : `bun run dev` refusait de démarrer avec
+`Error validating datasource db: the URL must start with the protocol
+postgresql://` — alors que le `.env` local pointait bien vers SQLite.
+
+**La cause** : le schéma du dépôt était resté sur `provider =
+"postgresql"`. Le premier build Netlify s'est bien passé, mais le script
+`build-netlify.sh` (v2.5) modifiait `prisma/schema.prisma` EN PLACE — et le
+schéma basculé a fini dans la copie locale/dépôt. En local, le client Prisma
+généré exigeait alors une URL PostgreSQL.
+
+**Le vaccin (dans `scripts/build-netlify.sh`)** :
+| Protection | Effet |
+|---|---|
+| Auto-réparation au démarrage | si le schéma traîne en `postgresql`, il est REMIS en `sqlite` avant toute chose |
+| Sauvegarde + `trap … EXIT` | le schéma est restauré QUOI QU'IL ARRIVE (succès, échec, Ctrl-C) — un lancement accidentel en local ne laisse plus de trace |
+| `prisma db push` ⚡(v2.8) | le build applique le schéma à la BDD PostgreSQL de prod (indispensable depuis VuePost : la table doit exister en prod) |
+
+### 2. Les compteurs de vues (de bout en bout)
+
+**La définition retenue** (la même que X) : une vue = la publication reste
+**affichée à l'écran** (à au moins 50 %) **pendant 1 seconde** — dans le fil
+OU en page détail. Voir suffit, pas besoin de cliquer ; ouvrir le détail
+compte aussi. Comptée **une seule fois par personne et par post**.
+
+| Fichier | Changement |
+|---|---|
+| `prisma/schema.prisma` | ⚡(v2.8) — `Post.vues` (le compteur affiché) + modèle `VuePost` (le registre : `@@unique([postId, utilisateurId])` = zéro double comptage, par la BDD elle-même) |
+| `src/app/api/posts/[id]/vue/route.ts` | **AJOUT** : POST enregistre la vue — création dans VuePost (P2002 = déjà vue → aucun incrément) + `increment: 1` sur `Post.vues` ; répond toujours le compteur exact |
+| `src/hooks/use-enregistrer-vue.ts` | **AJOUT** : IntersectionObserver (seuil 50 %) + minuteur 1 s (annulé si la carte sort de l'écran) + garde-fou `sessionStorage` ; renvoie `nbVues` à jour |
+| `src/components/posts/carte-post.tsx` | ⚡(v2.8) — ref du hook sur l'`<article>` ; le « 0 » en dur devient `{nbVues}` |
+| `src/components/posts/carte-post-detaillee.tsx` | ⚡(v2.8) — idem ; le toast « Vues — à venir » disparaît au profit du vrai compteur |
+| `src/types/index.ts` + `src/lib/serialisation-post.ts` | ⚡(v2.8) — `nbVues` voyage avec chaque post sérialisé |
+| `src/app/profil/[pseudo]/page.tsx` | ⚡(v2.8) — `db.post.aggregate({ _sum: { vues: true } })` → total des vues du profil |
+| `src/components/profil/bandeau-profil.tsx` | ⚡(v2.8) — « X vues » dans la ligne des compteurs |
+| `scripts/seed.ts` | ⚡(v2.8) — compteurs de départ plausibles + 5 lignes VuePost (dont celles d'awa : preuve vivante du dédoublonnage) |
+
+### 3. Les onglets « Commentaires » et « Reposts » du profil
+
+Plus de « Bientôt disponible » sur deux des quatre onglets. (L'onglet
+« Aimés » reste volontairement l'**exo 10** de l'apprenti.)
+
+| Fichier | Changement |
+|---|---|
+| `src/app/profil/[pseudo]/page.tsx` | ⚡(v2.8) — charge les 20 derniers commentaires (avec post parent allégé) et les 20 derniers reposts ; les drapeaux aimé/repartagé couvrent AUSSI les posts repostés |
+| `src/components/profil/contenu-onglet-profil.tsx` | ⚡(v2.8) — onglet Commentaires : ligne avatar + texte + carte « En réponse à @x : « extrait » » cliquable ; onglet Reposts : réutilise `ElementFilCarte` (même rendu que le feed) ; états vides dédiés |
+| `src/types/index.ts` | ⚡(v2.8) — `CommentaireProfil` ; `ProfilPublic.commentaires?` / `.reposts?` |
+| `src/components/profil/page-profil-client.tsx` | ⚡(v2.8) — transmet les nouvelles données |
+
+### 4. Le thème maison (fin de next-themes)
+
+**Pourquoi** : next-themes 0.4.6 (dernière version) rend une balise
+`<script>` depuis un composant client — React 19.2 (livré avec Next.js 16)
+le refuse en console :
+`Encountered a script tag while rendering React component…`. Aucun
+correctif publié → on écrit le gestionnaire nous-mêmes (~90 lignes lisibles
+et commentées, zéro dépendance).
+
+| Fichier | Changement |
+|---|---|
+| `src/components/fournisseur-theme.tsx` | ⚡(v2.8) — RÉÉCRIT : contexte + localStorage + suivi du thème OS (`prefers-color-scheme`) + `useTheme()` (même signature qu'avant) |
+| `src/app/layout.tsx` | ⚡(v2.8) — mini-script anti-flash rendu côté SERVEUR (là où un script s'exécute vraiment) ; le provider ne prend plus de props |
+| `src/components/layout/bouton-theme.tsx` + `src/components/ui/sonner.tsx` | ⚡(v2.8) — seul l'import change (`@/components/fournisseur-theme`) |
+| `package.json` | `next-themes` retiré ; `next` aligné sur 16.4.6 (la version qui tourne sur la machine de l'apprenti) |
+
+### 5. Documentation
+
+| Fichier | Changement |
+|---|---|
+| `EXERCICES-PRATIQUE.md` | **Exo 9 = LA barre gauche de la page d'actualité** (précision de l'apprenti : c'est bien celle-là qu'il visait — l'exo est enrichi : snippet d'intégration, pièges, déconnexion). **Exo 13** devient une VARIANTE « colonne gauche du profil ». « Pour aller plus loin » : le compteur de vues devient « vues anonymes ». Tableau des systèmes à jour |
+| `LISEZ-MOI-V2.8.md` | **AJOUT** : mode d'emploi de la mise à jour (fichiers à remplacer, `bun install`, `db:push`, `db:seed` optionnel, puis `git push` → Netlify) |
+
+**Migration nécessaire** : OUI — `bun run db:push` en local (ajoute
+`Post.vues` + la table `VuePost`, sans perdre de données). Côté prod, le
+`db push` intégré au build Netlify s'en charge au premier déploiement.
+
+## v2.7 — Build Netlify réparé : le type-check restreint au code vivant
+
+**Contexte** : premier déploiement Netlify réel — le build échouait à la
+TOUTE dernière étape (`Running TypeScript`). Tout le reste fonctionnait :
+dépendances, bascule PostgreSQL, `prisma generate`, compilation (6,4 s).
+
+**La cause, en deux mots** : le `tsconfig.json` déclarait
+`"include": ["**/*.ts", "**/*.tsx"]` → le type-check analysait TOUT le
+repo, y compris les **273 fichiers d'archives** (`Dossier/` + le dossier
+extrait `Wakhtaane actu v2.3 .zip/`) dont les vieilles props ne matchent
+plus l'API v2.4 (`postsInitiaux` → `elementsInitiaux`).
+
+| Fichier | Changement |
+|---|---|
+| `tsconfig.json` | ⚡(v2.7) — `include` restreint au **code vivant** (`src/**`, `scripts/**`, fichiers `.ts` de la racine) : les archives du repo, présentes ou FUTURES, ne sont plus jamais type-checkées. Plus robuste que d'exclure les archives une par une : le premier essai (exclure `Dossier` seul) a resaqué sur la 2e archive (`Wakhtaane actu v2.3 .zip`) dès le build suivant. |
+| `src/components/layout/layout-feed1.tsx` | ⚡(v2.7) — import mort `framer-motion/client` retiré (auto-import accidentel, jamais utilisé, paquet non installé — les `<div>` du fichier sont du JSX natif). |
+| `src/components/ui/chart.tsx`, `calendar.tsx`, `resizable.tsx` | Supprimés : générés par `shadcn add` pour d'anciennes versions de recharts / react-day-picker / react-resizable-panels, ne compilaient plus, jamais importés. Régénérables en une commande si besoin. |
+
+**La leçon à retenir** : `next build` = 2 étapes distinctes. La
+**compilation** part de `src/app/` et suit les imports (les archives ne
+sont importées par personne → ignorées). Le **type-check** s'applique à
+tout le périmètre du tsconfig — et les archives importent `@/...`, un
+alias qui pointe vers le `src/` VIVANT → leurs vieilles props cassent.
+
+**Vérifié** : pipeline complet `scripts/build-netlify.sh` (bascule
+PostgreSQL → generate → build) exécuté sur un clone frais du repo GitHub
+→ « Build terminé ✅ ». Corrections livrées dans
+`download/wakhtaane-corrections-build/` (tsconfig + layout-feed1 +
+LISEZ-MOI) : il reste à les pousser sur GitHub, Netlify redéploiera tout
+seul.
+
+## v2.6 — Doc uniquement : l'Exo 13 (colonne gauche du profil)
+
+| Fichier | Changement |
+|---|---|
+| `EXERCICES-PRATIQUE.md` | **Ajout de l'exo 13** « La colonne gauche de la page profil » — le gouffre laissé volontairement libre pour l'apprenti : mesures réelles (672 px centrée, 384 px vides de chaque côté à 1440 px), pattern 2 colonnes de `layout-feed.tsx`, pièges (les DEUX `return` de la page, colonne hors du `main`, `hidden lg:block`, `sticky` + `self-start`) et le bonus wrapper client/serveur (`BarreLaterale` exige `onOuvrirModal`). Aucun code d'app modifié. |
+
 ## v2.5 — Déploiement Netlify (Cloudinary + PostgreSQL + netlify.toml)
 
 **L'app peut partir en ligne.** Voir `GUIDE-DEPLOIEMENT-NETLIFY.md` (guide

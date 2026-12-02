@@ -363,7 +363,12 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
   throttle « Slow 3G » dans les DevTools, ou ajoute temporairement
   `await new Promise(r => setTimeout(r, 2000))` dans `page.tsx`).
 
-### Exo 9 — La colonne de navigation gauche *(idée proposée par toi !)*
+### Exo 9 — La colonne de navigation gauche de la page d'actualité *(idée proposée par toi !)*
+
+> 🛠 v2.8 — PRÉCISION DE TA PART : la « zone gauche vide / la barre gauche »
+> dont tu parlais, c'est celle de la PAGE D'ACTUALITÉ (le feed) — c'est donc
+> BIEN cet exercice-là que tu visais, pas celui de la page profil (devenu
+> une simple variante : exo 13).
 
 - **Fichiers** : créer `src/components/layout/navigation-gauche.tsx`, puis
   modifier `src/components/layout/layout-feed.tsx`
@@ -373,6 +378,23 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
   Explorer, Notifications, Profil, Paramètres) et tout en BAS une carte
   utilisateur — avatar, prénom + nom, @pseudo — qui mène vers
   `/profil/ton-pseudo`.
+- **L'intégration, le cœur de l'exo** — dans `layout-feed.tsx`, ta barre
+  se place AVANT le `<main>`, dans le même `div flex` (⚠️ PAS dedans —
+  elle volerait la place du feed) :
+  ```tsx
+  <div className="mx-auto max-w-5xl flex">
+    <BarreNavigationGauche utilisateur={utilisateur} />  {/* ← TA barre */}
+    <main className="flex-1 min-w-0 border-x border-border min-h-screen">
+      …
+    </main>
+    <BarreLaterale onOuvrirModal={…} />  {/* la colonne droite existante */}
+  </div>
+  ```
+  Le `main` garde `flex-1 min-w-0` : ta barre `w-52 shrink-0` (la même
+  largeur que la colonne droite) prend sa place, le feed prend le reste.
+- **Déconnexion** : les 10 lignes existent déjà (`gererDeconnexion` dans
+  `barre-haute.tsx`) — `POST /api/auth/deconnexion` puis
+  `router.push("/connexion")`. Copie-les dans ta carte utilisateur.
 - **Donnée dispo** : l'utilisateur connecté est déjà passé en prop à
   `LayoutFeed` (regarde comment `Feed` et `BarreHaute` le reçoivent — même
   mécanisme).
@@ -505,6 +527,13 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
 
 ### Exo 10 — L'onglet « Aimés » du profil
 
+> 🛠 v2.9 — cet onglet est désormais **IMPLÉMENTÉ dans la version EN LIGNE**
+> (l'assistant l'a ajouté au site Netlify à ta demande). La solution est
+> dans le code, marquée `⚡(v2.9)` dans `page.tsx` et
+> `contenu-onglet-profil.tsx`. **L'exo reste le tien EN LOCAL** : fais-le
+> sans regarder, puis compare avec la version en ligne (le changelog v2.9
+> liste les 4 pièges) — c'est l'exercice le plus formateur de la série.
+
 - **Fichiers** : modifier `src/app/profil/[pseudo]/page.tsx` (le chargement)
   et `src/components/profil/contenu-onglet-profil.tsx` (le rendu)
 - **Objectif** : l'onglet « ❤ Aimés » du profil affiche un placeholder.
@@ -542,12 +571,68 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
   `use-abonnement.ts` existe déjà (regarde comment `bandeau-profil.tsx`
   l'utilise).
 
+### Exo 13 — VARIANTE : la colonne gauche de la page profil *(le gouffre du profil)*
+
+> 🛠 v2.8 — tu as précisé que la « barre gauche » que tu voulais était
+> celle de la PAGE D'ACTUALITÉ → c'est l'exo 9, au-dessus. Cet exo devient
+> une VARIANTE : la page profil a le même genre de vide, la technique est
+> la même — seul le terrain de jeu change.
+
+- **Fichiers** : créer `src/components/profil/colonne-gauche-profil.tsx`,
+  puis modifier `src/app/profil/[pseudo]/page.tsx` (la mise en page)
+- **Le constat** (mesures réelles, fenêtre 1440 px) : la page profil n'a
+  QU'UNE colonne de 672 px centrée (`max-w-2xl`) → **384 px complètement
+  vides à gauche ET à droite**. Contrairement au feed, aucune colonne ne
+  les occupe.
+- **Objectif** : une colonne d'information à GAUCHE du profil, façon X :
+  une carte « identité » (avatar, prénom + nom, @pseudo, bio, « Membre
+  depuis… ») et les compteurs (posts / abonnés / abonnements / vues) — le
+  tout **collant** (elle reste visible quand on scrolle les posts).
+- **Zéro fetch** : la page a DÉJÀ tout chargé ! La prop `profil`
+  (`ProfilPublic`, voir `src/types/index.ts`) contient `utilisateur`
+  (avatar, initiales, couleur, prénoms, nom, pseudo, bio, `createdAt`) et
+  `compteurs` (nbPosts, nbAbonnes, nbAbonnements, nbVues). Ton composant
+  reçoit `profil` en prop et affiche — c'est tout.
+- **⚠️ Piège n°1** : il y a **DEUX blocs `return`** dans `page.tsx` (le
+  visiteur non connecté ET l'utilisateur connecté). Modifie les DEUX —
+  sinon le gouffre revient selon qu'on est connecté ou pas.
+- **⚠️ Piège n°2** : la colonne se place DANS le `div` englobant, À CÔTÉ
+  du `<main>` (même pattern que l'exo 9) — jamais à l'intérieur du
+  `<main>`, qui garde `flex-1 min-w-0`.
+- **Responsive** : `hidden lg:block` sur la colonne (invisible sous
+  1024 px — le mobile garde UNE colonne, la carte identité est déjà dans
+  le bandeau).
+- **Ce que tu peux ajouter concrètement** :
+  - la carte : `Card` shadcn (`p-4`, `gap-4`) ou div `border rounded-xl` ;
+  - l'avatar : composant `Avatar` + `AvatarFallback` avec `initiales` et
+    `backgroundColor: couleur` — copie les 6 lignes de
+    `bandeau-profil.tsx` ;
+  - « Membre depuis » : `new Date(profil.utilisateur.createdAt).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })` ;
+  - les compteurs : `X publications / X abonné·s / X abonnements / X vues`
+    (les 4 existent désormais dans `compteurs`),
+    `cursor-pointer hover:underline` (et si tu as fait l'exo 11, chaque
+    clic ouvre tes Dialogs !) ;
+  - l'effet collant : `sticky top-20` (20 ≈ hauteur de la BarreHaute) sur
+    la carte, dans une colonne `self-start` — sinon le sticky s'étire sur
+    toute la hauteur et ne bouge pas.
+- **Bonus (le plus formateur)** : la colonne DROITE est vide aussi. Envie
+  d'y recopier la `BarreLaterale` du feed ? Impossible telle quelle : elle
+  exige une prop `onOuvrirModal` (une FONCTION), et on n'a pas le droit de
+  passer une fonction depuis un Server Component (la page) vers un Client
+  Component (la barre) — il faudrait un petit wrapper `"use client"` comme
+  `LayoutFeed`. Si tu résous ça proprement, tu as compris Next.js.
+- **Test express** : fenêtre étroite → une colonne ; fenêtre ≥ 1024 px →
+  deux colonnes, plus aucun gouffre ; scrolle → la carte reste visible.
+
 ---
 
 ## 📚 Pour aller plus loin (quand TU le sentiras)
 
-- **Compteur de vues** : champ `nbVues` dans le modèle `Post`, incrément à
-  l'ouverture de `/post/[id]` (le bouton existe déjà dans les cartes).
+- **Vues anonymes** ⚡(v2.8 — le système connecté est FAIT, voir
+  `src/hooks/use-enregistrer-vue.ts` et le modèle `VuePost`) : aujourd'hui
+  seules les vues de membres CONNECTÉS sont comptées. Comment compter un
+  visiteur sans compte SANS le dédoublonner 50 fois ? (piste : empreinte
+  IP + fenêtre de temps, dans une table séparée — bon courage !)
 - **Notifications réelles** : table `Notification`, alimentée par les likes /
   commentaires / reposts / suivis. L'exo 6 t'aura préparé l'UI.
 - **Pages légales** : le proxy déclare déjà `/mentions-legales`,
@@ -574,6 +659,10 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
 | **Éditer son profil** ⚡(v2.4) | `PATCH /api/utilisateurs/moi` + `POST /api/upload/photo-profil` | « Modifier le profil » (photo, prénom, nom, bio) | `modal-edition-profil.tsx`, `bandeau-profil.tsx` |
 | **Fil fusionné + onglets** ⚡(v2.4) | `GET /api/posts?filtre=tout\|abonnements` | « X a repartagé » + onglets Pour toi / Abonnements | `elements-fil.ts` (lib), `element-fil.tsx`, `feed.tsx` |
 | **Déploiement** ⚡(v2.5) | — | — | `netlify.toml`, `stockage-images.ts`, `GUIDE-DEPLOIEMENT-NETLIFY.md` |
+| **Compteurs de vues** ⚡(v2.8) | `POST /api/posts/[id]/vue` | carte affichée 1 s → vue comptée, 1× par personne et par post ; « X vues » sur les cartes + total sur le profil | `use-enregistrer-vue.ts`, `VuePost` (schéma), `vue/route.ts` |
+| **Onglets profil « Commentaires » / « Reposts »** ⚡(v2.8) | chargés par la page profil (serveur) | vraies listes, plus de « Bientôt disponible » | `contenu-onglet-profil.tsx` |
+| **Onglet profil « Aimés »** ⚡(v2.9) | chargé par la page profil (serveur) | vraies CartePost + drapeaux du visiteur (l'exo 10 reste valable en local) | `contenu-onglet-profil.tsx`, `page.tsx` |
+| **Thème maison (sans next-themes)** ⚡(v2.8) | — | clair / sombre / système + anti-flash ; fixe l'erreur console React 19.2 « Encountered a script tag » | `fournisseur-theme.tsx`, `layout.tsx` |
 
 > ⚡ Chaque endroit modifié par l'assistant porte un marqueur `// ⚡(vX.Y)` —
 > ouvre `CHANGELOG.md` à la racine pour la liste complète des versions.
