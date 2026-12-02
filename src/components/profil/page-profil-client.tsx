@@ -41,7 +41,18 @@ export function PageProfilClient({ profil, estMonProfil, utilisateurConnecte }: 
       />
 
       {/* En bas on affiche le CONTENU DES ONGLETS / selon l'onglet ACTIF */}
-      <ContenuOngletProfil ongletActif={ongletActif} posts={profil.posts} utilisateurConnecte={utilisateurConnecte} />
+      {/* ⚡(v2.8) — on transmet aussi les données des onglets Commentaires
+          et Reposts (chargées par la page serveur avec tout le reste).
+          ⚡(v2.9) — …et l'onglet Aimés (profil.aimes ?? [] : la prop est
+          optionnelle côté type, mais la PAGE profil la remplit toujours). */}
+      <ContenuOngletProfil
+        ongletActif={ongletActif}
+        posts={profil.posts}
+        commentaires={profil.commentaires ?? []}
+        reposts={profil.reposts ?? []}
+        aimes={profil.aimes ?? []}
+        utilisateurConnecte={utilisateurConnecte}
+      />
     </div>
 
   );

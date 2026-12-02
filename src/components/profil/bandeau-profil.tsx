@@ -225,6 +225,14 @@ export function BandeauProfil({ utilisateur, compteurs, estMonProfil, abonneParM
             <span className="font-semibold">{compteurs.nbAbonnements}</span>
             <span className="text-muted-foreground ml-1">abonnement{compteurs.nbAbonnements > 1 ? "s" : ""}</span>
           </span>
+
+          {/* ⚡(v2.8) — total de vues des publications du profil (somme des
+              Post.vues, calculée par la page serveur via db.post.aggregate).
+              Pas cliquable : c'est une statistique, pas une liste. */}
+          <span title="Nombre total de vues des publications">
+            <span className="font-semibold">{compteurs.nbVues ?? 0}</span>
+            <span className="text-muted-foreground ml-1">vue{(compteurs.nbVues ?? 0) > 1 ? "s" : ""}</span>
+          </span>
         </div>
       </div>
 
