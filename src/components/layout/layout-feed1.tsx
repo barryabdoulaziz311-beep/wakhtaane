@@ -25,7 +25,6 @@ import { BarreLaterale1 } from "@/components/layout/barre-laterale1";
 import { Feed1 } from "@/components/posts/feed1";
 import { ComposeurModal } from "@/components/posts/composeur-modal";
 import type { PostAvecAuteur, UtilisateurPublic } from "@/types";
-import { div } from "framer-motion/client";
 
 interface LayoutFeedProps {
   utilisateur: UtilisateurPublic;
