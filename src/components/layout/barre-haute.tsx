@@ -4,12 +4,12 @@
 //  Barre supérieure de l'application (visible sur la page feed).
 //
 //  Contenu :
-//   [Gauche]  [≡ menu] [Logo + nom Wakhtâane]
-//   [Centre]  [🔍 recherche] — visible seulement sur desktop
-//   [Droite]  [🌙 toggle thème] [+] [Avatar ▾]
+//   [Gauche]  [≡ menu] [Logo]
+//   [Centre]  « Wakhtâane » — ⚡(v2.11) le nom de l'app, TOUJOURS centré
+//   [Droite]  [🔍 recherche — desktop lg+] [🌙 toggle thème] [+] [Avatar ▾]
 //
 //  Comportement responsive :
-//   - Mobile  : on garde menu + logo + avatar (le reste est masqué)
+//   - Mobile  : menu + nom centré + avatar (le reste est masqué)
 //   - Desktop : tout est visible
 //
 //  Le bouton [≡] ouvre un menu latéral (Drawer) — pour l'instant presque vide,
@@ -83,7 +83,10 @@ export function BarreHaute({ utilisateur, onOuvrirModal }: BarreHauteProps) {
       /* sticky = reste collé en haut au scroll
          backdrop-blur = effet verre dépoli sur le fond */
     >
-      <div className="flex items-center gap-2 px-3 sm:px-4 h-14">
+      {/* ⚡(v2.11) — relative : le repère du nom centré (position absolute
+          se réfère au parent positionné le plus proche — sans ça, le nom
+          se centrerait par rapport à la PAGE entière, pas à la barre) */}
+      <div className="relative flex items-center gap-2 px-3 sm:px-4 h-14">
         {/* ====================== GAUCHE : Menu + Logo ====================== */}
         <Sheet open={menuOuvert} onOpenChange={setMenuOuvert}>
           <SheetTrigger asChild>
@@ -141,20 +144,57 @@ export function BarreHaute({ utilisateur, onOuvrirModal }: BarreHauteProps) {
           </SheetContent>
         </Sheet>
 
-        {/* Logo + nom (caché sur très petit écran pour gagner de la place) */}
+        {/* Logo seul (le nom vit désormais AU CENTRE — il ne sert plus rien
+            d'écrire « Wakhtâane » aux DEUX endroits) */}
         <Logo taille="sm" className="hidden xs:flex" />
 
-        {/* ====================== CENTRE : Recherche ====================== */}
-        {/* Visible seulement à partir de md (768px) */}
-        <div className="flex-1 max-w-md mx-auto hidden md:block">
-          <div className="relative">
+        {/* ====================================================================
+            ⚡(v2.11) — LE NOM DE L'APP, CENTRÉ AU MILLIMÈTRE
+            --------------------------------------------------------------------
+            Le pattern « absolute left-1/2 -translate-x-1/2 » :
+              - absolute         → sort du flux flex (les blocs gauche/droite
+                                  ne le « poussent » pas) ;
+              - left-1/2         → bord GAUCHE au milieu de la barre ;
+              - -translate-x-1/2 → on recule de MOITIÉ de sa propre largeur
+                                  → c'est le CENTRE du mot qui tombe sur le
+                                  milieu de la barre, quelle que soit sa
+                                  largeur. C'est LE pattern du « vrai centre ».
+            pointer-events-none sur l'enveloppe : le mot ne bloque les clics
+            de RIEN en dessous ; pointer-events-auto sur le Link : le mot
+            reste cliquable (retour au fil), comme le logo de X ou Facebook.
+            ==================================================================== */}
+        <div className="absolute left-1/2 -translate-x-1/2 pointer-events-none">
+          <Link
+            href="/"
+            aria-label="Wakhtâane — retour au fil d'actualité"
+            className="pointer-events-auto text-lg font-bold tracking-tight hover:opacity-80 transition-opacity whitespace-nowrap"
+          >
+            <span className="text-primary">Wakh</span>
+            <span className="text-amber-500">tâane</span>
+          </Link>
+        </div>
+
+        {/* ====================== MILIEU : respiration ====================== */}
+        {/* Deux flex-1 symétriques (gauche déjà occupée par le bloc ci-dessus
+            côté flux) — celui-ci équilibre la barre sur mobile pour que le
+            nom centré ne soit pas gêné par les boutons de droite. Sur lg+,
+            la recherche prend le relais à droite (voir plus bas). */}
+        <div className="flex-1 md:hidden" />
+
+        {/* ====================== DROITE : Actions ====================== */}
+        <div className="flex items-center gap-1">
+          {/* ⚡(v2.11) — La recherche a déménagé du centre (place au nom !)
+              vers ici, compacte, visible seulement sur grand écran (lg+).
+              Elle reste décorative (pas encore branchée) — même code, nouvelle
+              adresse, w-44 au lieu de max-w-md pour laisser la place au nom. */}
+          <div className="relative hidden lg:block mr-1">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
               aria-hidden="true"
             />
 
             <Input type="search" placeholder="Rechercher..."
-              className="pl-9 bg-secondary/50 border-transparent focus-visible:border-border"
+              className="w-44 xl:w-56 pl-9 bg-secondary/50 border-transparent focus-visible:border-border"
               onChange={(e) => {
                 // Pour l'instant la recherche ne fait rien, n'est pas implementé (à venir)
                 // On garde juste le champ pour l'UI
@@ -162,13 +202,7 @@ export function BarreHaute({ utilisateur, onOuvrirModal }: BarreHauteProps) {
               }}
             />
           </div>
-        </div>
 
-        {/* Espace flexible pour pousser la droite sur mobile */}
-        <div className="flex-1 md:hidden" />
-
-        {/* ====================== DROITE : Actions ====================== */}
-        <div className="flex items-center gap-1">
           {/* Toggle thème (clair/sombre/système) */}
           <BoutonTheme />
 

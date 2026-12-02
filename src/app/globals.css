@@ -128,7 +128,9 @@
    3. MODE SOMBRE
    ----------------------------------------------------------------------------
    Le mode sombre est activé quand la classe `.dark` est posée sur <html>.
-   C'est next-themes qui s'en charge (voir src/components/fournisseur-theme.tsx).
+   ⚡(v2.8) : c'est notre FournisseurTheme MAISON qui s'en charge (voir
+   src/components/fournisseur-theme.tsx), avec un mini-script anti-flash
+   posé dans src/app/layout.tsx.
    ============================================================================ */
 .dark {
   /* Fonds : bleu nuit très sombre, légèrement teal */

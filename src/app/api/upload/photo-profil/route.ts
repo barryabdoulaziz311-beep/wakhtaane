@@ -110,8 +110,12 @@ export async function POST(requete: Request) {
     );
   } catch (erreur) {
     console.error("[Wakhtâane] Erreur upload photo profil:", erreur);
+    // ⚡(v2.10) — DIAGNOSTIC EN LIGNE (même raison que post-images) : le
+    // message réel de l'erreur est renvoyé au client → visible dans le
+    // toast, sans avoir besoin des logs Netlify. Jamais de secret dedans.
+    const detail = erreur instanceof Error ? erreur.message : String(erreur);
     return NextResponse.json<ReponseApi>(
-      { ok: false, message: "Erreur lors de l'upload" },
+      { ok: false, message: `Erreur lors de l'upload — ${detail}` },
       { status: 500 }
     );
   }

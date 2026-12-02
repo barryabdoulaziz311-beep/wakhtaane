@@ -26,6 +26,97 @@
 
 ---
 
+## v2.11 — Nom de l'app centré + remise d'aplomb du dépôt (zip complet)
+
+**Le contexte** : après un téléversement partiel des fichiers v2.9 sur GitHub,
+le déploiement cassait (`Can't resolve 'next-themes'` × 3) et les vues
+restaient à 0 en ligne. Cause : le dépôt mélangeait un `package.json` NEUF
+(sans next-themes, comme en v2.8) et des ANCIENS fichiers de thème
+(`fournisseur-theme.tsx`, `bouton-theme.tsx`, `sonner.tsx`) qui l'importaient
+encore — plus les fichiers qui enregistrent les vues (`carte-post.tsx` v2.8+,
+`use-enregistrer-vue.ts`, `vue/route.ts`) jamais arrivés en ligne.
+
+**La réponse v2.11** : un ZIP COMPLET (26 fichiers, l'état cohérent v2.8 →
+v2.11 cumulé) à téléverser EN ENTIER — plus de mise à jour fichier par
+fichier.
+
+### 1. Le nom « Wakhtâane » centré dans la barre haute (la demande du jour)
+
+| Fichier | Changement |
+|---|---|
+| `src/components/layout/barre-haute.tsx` | ⚡(v2.11) — le nom « Wakhtâane » (Wakh en primary + tâane en ambre) est TOUJOURS centré au millimètre : pattern `absolute left-1/2 -translate-x-1/2` sur une barre `relative`, cliquable → retour au fil. La recherche déménage du centre vers la droite (compacte `w-44`, visible seulement ≥ 1024 px). Le logo garde sa place à gauche, sans texte dupliqué. |
+
+### 2. Rien d'autre ne change dans le code
+
+Les vues, l'onglet « Aimés », le nouveau layout des posts, le diagnostic des
+uploads : tout était déjà prêt (v2.8 → v2.10) — c'est le dépôt GitHub qui
+n'en avait reçu qu'une partie. Le zip v2.11 est CUMULATIF : il contient
+l'état complet, donc il répare aussi bien un dépôt resté à v2.5 qu'un dépôt
+à moitié mis à jour.
+
+**Preuve que le comptage des vues fonctionne** (testé en local, deux
+comptes) : un utilisateur qui n'a jamais vu le fil → ses cartes visibles
+passent de 18 à 19 et de 11 à 12 après 1 seconde d'affichage ; un utilisateur
+qui les a déjà vues → aucun changement (dédoublonnage BDD, 1 vue par
+personne et par post). Seules les vues de membres CONNECTÉS sont comptées.
+
+---
+
+## v2.10 — Layout des posts « en-tête pleine largeur » + diagnostic des uploads
+
+**Deux chantiers liés à ton retour après le premier vrai déploiement** : (1) la
+mise en page des posts passe du style X (2 colonnes) au style « en-tête + dessous »
+que TU as proposé — avatar, nom et @pseudo sur une ligne, contenu et images en
+dessous pleine largeur ; (2) les uploads qui échouaient en ligne sont désormais
+**diagnostiquables** : la vraie cause (Cloudinary mal configuré…) remonte
+jusqu'au toast au lieu d'un « Erreur pendant le chargement » générique.
+
+### 1. Le nouveau layout des cartes de post
+
+```
+AVANT (style X)                     APRÈS (v2.10 — comme la page détail)
+[Avatar] Nom @pseudo · 2 h          [Avatar] Nom @pseudo · 2 h      [⋮]
+         Texte indenté…             Texte — pleine largeur
+         [image indentée]           [image — pleine largeur]
+         ❤ 12  💬 3  🔁 5  👁 142    ❤ 12  💬 3  🔁 5  👁 142
+```
+
+| Fichier | Changement |
+|---|---|
+| `src/components/posts/carte-post.tsx` | ⚡(v2.10) — la carte repensée : ligne 1 = identité (avatar + nom + @pseudo + date + menu ⋮), ligne 2 = contenu, puis images et citation pleine largeur, puis actions. La citation « carte dans la carte » et les actions sont inchangées (déjà compactes/déjà en pleine largeur) |
+
+**Pourquoi ce choix** : la page de détail `/post/[id]` utilisait DÉJÀ ce
+pattern → le feed et le détail sont enfin cohérents ; les images profitent de
+toute la largeur (adapté aux posts photo) ; la cible Wakhtâane est plus
+habituée à Facebook qu'à X. Bonus pédagogique : le composant est plus simple
+(fini le `flex-1` ouvert jusqu'en bas, l'ancienne source d'un bug de divs).
+
+### 2. Le diagnostic des uploads (images de posts + photo de profil)
+
+**Le contexte** : en ligne, images de posts et photos de profil échouaient
+avec un simple « Erreur pendant le chargement des images » — impossible de
+savoir si ça venait de Cloudinary, du réseau ou d'autre chose, sans accès aux
+logs Netlify.
+
+| Fichier | Changement |
+|---|---|
+| `src/app/api/upload/post-images/route.ts` | ⚡(v2.10) — le `catch` renvoie désormais la cause réelle : `Erreur pendant le chargement des images — Cloudinary a refusé l'upload : …` (le toast l'affiche tel quel) |
+| `src/app/api/upload/photo-profil/route.ts` | ⚡(v2.10) — pareil : `Erreur lors de l'upload — …` |
+
+**Sécurité** : aucun secret ne figure dans ces messages (l'API secret
+n'apparaît jamais dans une erreur Cloudinary — seulement la cause du refus :
+cloud name introuvable, clé invalide, signature refusée…).
+
+**⚠️ À faire CÔTÉ NETLIFY (pas dans le code)** : la cause la plus probable de
+ton échec est la variable `CLOUDINARY_CLOUD_NAME`. La bonne valeur est le
+champ **« Cloud name »** du dashboard Cloudinary (un code court, ex.
+`dk5a8bcde`) — PAS le champ « Root » qui figure à côté de l'API Key / API
+Secret (c'est le dossier racine de la Media Library, autre chose !). Après
+correction : Deploys → Trigger deploy (les variables ne sont lues qu'au
+build). Voir `LISEZ-MOI-V2.10.md` pour la checklist complète.
+
+---
+
 ## v2.9 — L'onglet « Aimés » du profil (exo 10, implémenté en ligne)
 
 **Une seule fonctionnalité, demandée explicitement** : le profil en ligne ne

@@ -89,22 +89,35 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" suppressHydrationWarning>
-      {/* suppressHydrationWarning : nécessaire car next-themes modifie la
-          classe de <html> côté client AVANT React → sinon warning hydration */}
+      {/* suppressHydrationWarning : nécessaire car le mini-script ci-dessous
+          modifie la classe de <html> AVANT que React n'hydrate la page →
+          sinon React crierait au mismatch (HTML serveur ≠ HTML client) */}
       <body
         className={`${policeInter.variable} ${policeMono.variable} font-sans antialiased bg-background text-foreground`}
       >
-        {/* ThemeProvider :
-            - attribute="class" → pose .dark sur <html> quand sombre
-            - defaultTheme="system" → suit l'OS par défaut
-            - enableSystem → autorise le mode « system »
-            - disableTransitionOnChange → évite une animation floue au switch */}
-        <FournisseurTheme
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
+        {/* ⚡(v2.8) — MINI-SCRIPT ANTI-FLASH (thème) :
+            il s'exécute dès que le navigateur ANALYSE le HTML — bien avant
+            React. Il lit la préférence enregistrée (localStorage) et pose la
+            classe .dark sur <html> s'il faut. Sans lui : un écran clair une
+            fraction de seconde avant que React n'applique le thème sombre
+            (le fameux « FOUC », Flash Of Unstyled Content).
+            ⚠️ Il vit ICI (Server Component) et PAS dans un composant client :
+            React 19.2 refuse les <script> rendus côté client (« never
+            executed when rendering on the client ») — c'était la source de
+            l'erreur console avec next-themes, remplacé en v2.8 par notre
+            FournisseurTheme maison. La clé « wakhtaane-theme » doit rester la
+            MÊME que dans src/components/fournisseur-theme.tsx. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("wakhtaane-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.classList.toggle("dark",t==="dark")}catch(e){}})();`,
+          }}
+        />
+
+        {/* ThemeProvider ⚡(v2.8) — notre FournisseurTheme MAISON (plus de
+            next-themes) : mode clair / sombre / système, classe .dark posée
+            sur <html>, préférence gardée dans localStorage. Le mini-script
+            au-dessus a déjà appliqué le bon thème AVANT React. */}
+        <FournisseurTheme>
           {children}
           <Toaster />
           <ToasterSonner />

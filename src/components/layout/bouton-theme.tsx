@@ -2,7 +2,7 @@
 //  COMPOSANT : BoutonTheme
 // ----------------------------------------------------------------------------
 //  Bouton qui bascule entre clair / sombre / système.
-//  Utilise next-themes (installé et configuré dans layout.tsx).
+//  ⚡(v2.8) — utilise notre FournisseurTheme MAISON (plus de next-themes).
 //
 //  Comportement :
 //    - Au clic : cycle clair → sombre → système → clair...
@@ -13,20 +13,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTheme } from "next-themes";
+// ⚡(v2.8) — notre hook maison (même signature que l'ancien next-themes)
+import { useTheme } from "@/components/fournisseur-theme";
 import { Sun, Moon, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function BoutonTheme() {
-  // useTheme() expose: theme (actuel), themes (liste), setTheme
+  // useTheme() expose: theme (la préférence choisie), setTheme, themeResolu
   const { theme, setTheme } = useTheme();
 
-  // next-themes ne connaît le thème qu'après hydratation côté client.
-  // Si on affiche l'icône avant, on aura un mismatch SSR → erreur React.
+  // Le thème n'est connu qu'après hydratation côté client (au premier rendu,
+  // serveur, on ne peut pas lire localStorage). Si on affiche l'icône avant,
+  // on aura un mismatch SSR → erreur React.
   // On utilise donc un état "monte" qui passe à true après le premier render.
-  // (Pattern officiel recommandé par next-themes — voir leur doc.)
   const [estMonte, setEstMonte] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- pattern requis par next-themes
   useEffect(() => setEstMonte(true), []);
 
   // Cycle des thèmes : clair -> sombre -> système -> clair...

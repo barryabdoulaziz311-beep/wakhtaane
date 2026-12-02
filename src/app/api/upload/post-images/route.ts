@@ -140,8 +140,19 @@ export async function POST(requete: Request) {
     );
   } catch (erreur) {
     console.error("[Wakhtâane] Erreur POST /api/upload/post-images:", erreur);
+    // ⚡(v2.10) — DIAGNOSTIC EN LIGNE : avant, TOUT échec (Cloudinary mal
+    // configuré, cloud name invalide…) était avalé dans un « Erreur pendant
+    // le chargement des images » générique — impossible de comprendre quoi
+    // que ce soit sans les logs Netlify. Le message RÉEL de l'erreur est
+    // désormais renvoyé au client (le toast l'affiche). Aucun secret ne
+    // figure jamais dans ces messages : l'API secret n'y apparaît pas,
+    // seulement la CAUSE du refus (ex. « cloud name not found »).
+    const detail = erreur instanceof Error ? erreur.message : String(erreur);
     return NextResponse.json<ReponseApi>(
-      { ok: false, message: "Erreur pendant le chargement des images" },
+      {
+        ok: false,
+        message: `Erreur pendant le chargement des images — ${detail}`,
+      },
       { status: 500 }
     );
   }

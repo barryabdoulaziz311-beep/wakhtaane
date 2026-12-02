@@ -62,6 +62,14 @@ export interface PostPrismaAffichable {
   contenu: string;
   createdAt: Date;
   updatedAt: Date;
+  // ⚡(v2.8) — le compteur de vues (une colonne du Post, chargée avec lui).
+  // Optionnel : une requête avec un `select` restreint pourrait l'omettre.
+  vues?: number;
+  // ⚡(v2.8) — la CLÉ de la citation. Chargée par tout `include` standard
+  // (c'est un champ scalaire du Post) : elle sert à distinguer « CE post n'est
+  // PAS une citation » (citePostId null) de « CE post EST une citation dont
+  // l'original a été supprimé » (citePostId rempli + citePost null).
+  citePostId?: string | null;
   auteur: {
     id: string;
     pseudo: string;
@@ -126,10 +134,25 @@ export function serialiserPost(
     nbLikes: post._count?.likes,
     nbCommentaires: post._count?.commentaires,
     nbRepartages: post._count?.repartages,
+    // ⚡(v2.8) — compteur de vues (colonne dénormalisée du Post ; le registre
+    // VuePost ne sert qu'au dédoublonnage, on ne l'envoie JAMAIS au client)
+    nbVues: post.vues,
     aimeParMoi: drapeaux?.aimeParMoi,
     repartageParMoi: drapeaux?.repartageParMoi,
-    // Citation : null si le post d'origine a été supprimé (SetNull en BDD),
-    // undefined si la requête n'a pas chargé citePost.
-    citePost: post.citePost ? serialiserPost(post.citePost) : (post.citePost === null ? null : undefined),
+    // Citation — ⚡(v2.8) : TROIS cas désormais bien distincts :
+    //   objet      → le post cité existe (rendu récursif)
+    //   null       → CE post EST une citation dont l'original a été SUPPRIMÉ
+    //                (citePostId rempli + relation citePost = null → SetNull)
+    //   undefined  → CE post n'est PAS une citation (citePostId null), ou
+    //                la requête n'a pas chargé la relation.
+    //   ⚠️ AVANT (v2.4→v2.7) : les deux derniers cas renvoyaient TOUS LES
+    //   DEUX null → la carte affichait « Cette publication cite un post
+    //   qui n'existe plus » sous CHAQUE post sans citation (bug visible
+    //   sur le feed ET le profil, y compris en ligne).
+    citePost: post.citePost
+      ? serialiserPost(post.citePost)
+      : post.citePostId != null
+        ? null
+        : undefined,
   };
 }

@@ -1,6 +1,8 @@
 "use client"
 
-import { useTheme } from "next-themes"
+// ⚡(v2.8) — next-themes remplacé par notre FournisseurTheme maison
+// (même signature de hook : useTheme() → { theme, setTheme, themeResolu })
+import { useTheme } from "@/components/fournisseur-theme"
 import { Toaster as Sonner, ToasterProps } from "sonner"
 
 const Toaster = ({ ...props }: ToasterProps) => {

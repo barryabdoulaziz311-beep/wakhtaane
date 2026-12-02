@@ -24,9 +24,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { GrilleMedias } from "@/components/posts/grille-medias";
 import type { PostAvecAuteur, UtilisateurPublic } from "@/types";
-import { toast } from "sonner";
+// ⚡(v2.8) — plus besoin de sonner ici : le seul toast restant (« Vues — à
+// venir ») a disparu avec le branchement du compteur de vues.
 // ⚡(v interract 2.0)
 import { useAimerPost } from "@/hooks/use-aimer-post";
+// ⚡(v2.8) — le hook qui compte la vue quand le post reste affiché
+import { useEnregistrerVue } from "@/hooks/use-enregistrer-vue";
 import { ZoneCommentaires } from "@/components/posts/zone-commentaires";
 import { ActionsRepost } from "@/components/posts/menu-repost";
 // ⚡(v2.4) — le vrai menu options (Modifier / Supprimer / Copier le lien)
@@ -62,6 +65,16 @@ export function CartePostDetaillee({ post, utilisateur }: CartePostDetailleeProp
     initialNbLikes: post.nbLikes ?? 0,
   });
 
+  // ⚡(v2.8) — VUES : même hook que le feed. Sur cette page, le post est
+  // affiché en grand dès l'arrivée → la vue se compte après 1 seconde,
+  // sans rien faire. (Si on vient de le voir dans le fil, l'API répond
+  // « déjà vue » et le compteur ne bouge pas d'un cran de plus.)
+  const { refVue, nbVues } = useEnregistrerVue({
+    postId: post.id,
+    nbVuesInitial: post.nbVues ?? 0,
+    activer: utilisateur !== null,
+  });
+
   return(
     <div>
         
@@ -74,7 +87,7 @@ export function CartePostDetaillee({ post, utilisateur }: CartePostDetailleeProp
       </div>
 
       {/* ====== CORPS DU POST ======== */}
-      <article className="p-4">
+      <article ref={refVue} className="p-4">
         {/* Ligne d'en-tête : avatar + nom + @pseudo + menu */}
         <div className="flex items-start gap-3">
           {/* Avatar cliquable -> page profil */}
@@ -199,15 +212,18 @@ export function CartePostDetaillee({ post, utilisateur }: CartePostDetailleeProp
             <span className={`font-medium tabular-nums ${aime ? "text-rose-500" : ""}`}>{nbLikes}</span>
           </button>
 
-          {/* Vues */}
-          <button onClick={() => toast.info("Vues — à venir")} aria-label="Vues"
+          {/* Vues — ⚡(v2.8) BRANCHÉ : statistique réelle (plus de toast
+              « à venir »). Une vue ne se déclenche pas au clic, elle se
+              compte automatiquement après 1 seconde d'affichage. */}
+          <div
+            aria-label="Nombre de vues"
             className="group flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors py-2"
           >
             <span className="h-9 w-9 flex items-center justify-center rounded-full group-hover:bg-primary/10 transition-colors">
               <BarChart3 className="h-5 w-5" />
             </span>
-            <span className="font-medium tabular-nums">0</span>
-          </button>
+            <span className="font-medium tabular-nums">{nbVues}</span>
+          </div>
 
         </div>
 
