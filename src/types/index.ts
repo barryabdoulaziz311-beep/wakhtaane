@@ -52,6 +52,7 @@ export interface PostAvecAuteur {
   nbLikes?:         number;              // total de likes du post
   nbCommentaires?:  number;              // total de commentaires
   nbRepartages?:    number;              // total de reposts SANS texte
+  nbVues?:          number;              // ⚡(v2.8) total de vues (connectés)
   aimeParMoi?:      boolean;             // l'utilisateur connecté a-t-il aimé ?
   repartageParMoi?: boolean;             // l'utilisateur connecté a-t-il repartagé ?
 
@@ -93,6 +94,7 @@ export interface CompteursProfil {
   nbPosts:       number;
   nbAbonnes:     number; // ceux qui me suivent
   nbAbonnements: number; // ceux que je suis
+  nbVues?:       number; // ⚡(v2.8) total de vues des publications (somme)
 }
 
 // La réponse « profil public » : utilisateur + ses posts + compteurs
@@ -104,6 +106,27 @@ export interface ProfilPublic {
   // null = visiteur non connecté ; true = je suis abonné à ce profil
   // (utilisé par le bouton « Suivre » de BandeauProfil)
   abonneParMoi: boolean | null;
+  // ⚡(v2.8) — données des onglets « Commentaires » et « Reposts ».
+  // Optionnelles : la PAGE profil les remplit toujours ; l'API
+  // /api/utilisateurs/[pseudo] (utilitaire) ne les renvoie pas — le rendu
+  // fait `profil.commentaires ?? []`.
+  commentaires?: CommentaireProfil[];
+  reposts?:      ElementFil[];
+  // ⚡(v2.9) — données de l'onglet « Aimés » : les posts aimés PAR LE
+  // PROFIL VISITÉ (pas par le visiteur !). Même règle d'optionnalité que
+  // les deux autres : seul la page profil les remplit → `profil.aimes ?? []`.
+  aimes?:        PostAvecAuteur[];
+}
+
+// ⚡(v2.8) — un commentaire affiché dans l'onglet « Commentaires » du profil :
+// le commentaire + une version ALLÉGÉE du post parent (juste assez pour le
+// lien « En réponse à @x : « extrait… » » — pas besoin des compteurs).
+export interface CommentaireProfil extends CommentaireAvecAuteur {
+  post: {
+    id: string;          // pour le lien /post/[id]
+    contenu: string;     // l'extrait affiché
+    auteurPseudo: string; // « En réponse à @… »
+  };
 }
 
 // ============================================================================
