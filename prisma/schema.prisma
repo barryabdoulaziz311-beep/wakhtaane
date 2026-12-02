@@ -31,6 +31,14 @@
 //        Reposter avec texte  →  un NOUVEAU Post normal, avec citePostId rempli
 //      Les deux mécanismes sont donc séparés : simple = donnée de liaison,
 //      citation = contenu à part entière qui embarque le post d'origine.
+//
+// ⚡(v2.8)
+//  Étape compteurs de vues — on ajoute :
+//        - Post.vues      : le COMPTEUR (une simple colonne, rapide à afficher)
+//        - VuePost        : le REGISTRE (« qui a déjà vu quoi », empêche de
+//                           compter deux fois la même personne)
+//    Pourquoi les deux ? C'est le pattern « compteur dénormalisé » — voir
+//    les commentaires du modèle VuePost tout en bas de ce fichier.
 // 
 // ============================================================================
 
@@ -92,6 +100,10 @@ model Utilisateur {
   //   abonnes     → les gens qui me suivent   (moi = cible)
   abonnements Abonnement[] @relation("AbonnementsEmis")
   abonnes     Abonnement[] @relation("AbonnementsRecus")
+
+  // ⚡(v2.8) — les vues ÉMISES par cet utilisateur (une ligne par post vu,
+  // jamais deux fois le même grâce à la clé unique de VuePost)
+  vuesEmises VuePost[]
 }
 
 // ============================================================================
@@ -143,6 +155,12 @@ model Post {
   likes Like[]
   commentaires Commentaire[]
   repartages Repost[]
+
+  // ⚡(v2.8) — COMPTEUR DE VUES (dénormalisé : c'est CE chiffre qu'on affiche,
+  // il n'y a rien à recalculer) + le registre des vues individuelles (le
+  // modèle VuePost, qui garantit qu'on ne compte pas deux fois quelqu'un).
+  vues         Int       @default(0)
+  registreVues VuePost[]
 
   // Index sur createdAt pour accélérer le tri par date (le feed est trié par date décroissante)
   @@index([createdAt])
@@ -289,4 +307,44 @@ model Abonnement {
 
   @@id([abonneId, cibleId])
   @@index([cibleId]) // pour « les abonnés de X »
+}
+
+// ⚡(v2.8)
+// ============================================================================
+//  MODÈLE : VuePost — « qui a déjà vu quel post » (le dédoublonneur)
+// ----------------------------------------------------------------------------
+//  UNE VUE, C'EST QUOI ? (la définition qu'on s'est donnée)
+//    → la publication est restée VISIBLE À L'ÉCRAN pendant au moins
+//      1 seconde (la moitié de la carte affichée) — dans le fil OU en page
+//      de détail. Comme sur X : voir la publication dans le fil SUFFIT,
+//      pas besoin de cliquer. Ouvrir la page de détail compte aussi,
+//      évidemment — mais une seule fois par personne et par post.
+//
+//  POURQUOI UN COMPTEUR `Post.vues` ET UNE TABLE `VuePost` ?
+//    - `Post.vues` (le compteur) → rapide à AFFICHER : une colonne lue avec
+//      le post, zéro calcul, envoyée telle quelle au client.
+//    - `VuePost` (le registre)   → empêche de compter DEUX FOIS la même
+//      personne : la contrainte d'unicité ci-dessous fait que créer une
+//      ligne déjà existante échoue — c'est la BDD qui protège le compteur.
+//      Il garde aussi la date de PREMIÈRE vue (les re-vues ne créent rien).
+//
+//  ⚠️ Les vues ne sont comptées que pour les utilisateurs CONNECTÉS : un
+//     visiteur anonyme ne laisse pas de trace (sans compte, pas de
+//     dédoublonnage fiable — on préfère un chiffre honnête à un chiffre
+//     gonflé). Compter les anonymes : voir « Pour aller plus loin » des
+//     exercices.
+// ============================================================================
+model VuePost {
+  id            String   @id @default(cuid())
+  postId        String
+  utilisateurId String
+  vueLe         DateTime @default(now()) // date de la PREMIÈRE vue
+
+  post        Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  // Un couple (post, utilisateur) ne peut exister qu'UNE fois → scroller
+  // 50 fois le même post ne fera jamais 50 vues.
+  @@unique([postId, utilisateurId])
+  @@index([utilisateurId]) // pour « tous les posts vus par X » sans scan complet
 }
