@@ -26,7 +26,7 @@ import { useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, UserPlus, UserCheck, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, CalendarDays, UserPlus, UserCheck, MoreHorizontal, Newspaper, MessageCircle, Repeat2, ThumbsUp } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import type { UtilisateurPublic } from "@/types";
@@ -47,23 +47,15 @@ type CleOnglet = "posts" | "commentaires" | "reposts" | "aimes";
 interface Onglet {
   cle: CleOnglet; // cle prend la valeur "posts", "commentaires", "reposts" ou "aimes"
   label: string;
+  icone: typeof Newspaper; // ⚡(v2.13) — l'icône affichée sur mobile (label seul sur grand écran)
 }
 
-const ONGLETS: Onglet[] = [ // ONGLETS est un tableau d'objets représentant les onglets du profil. ONGLETS prend Onglet[] comme type, ce qui signifie que chaque élément du tableau doit être un objet conforme à l'interface Onglet.
-  { cle: "posts", label: "Publications" },
-  { cle: "commentaires", label: "Commentaires" },
-  { cle: "reposts", label: "Reposts" },
-  { cle: "aimes", label: "Aimés" }
+const ONGLETS: Onglet[] = [
+  { cle: "posts",        label: "Publications", icone: Newspaper },
+  { cle: "commentaires", label: "Commentaires", icone: MessageCircle },
+  { cle: "reposts",      label: "Reposts",      icone: Repeat2 },
+  { cle: "aimes",        label: "Aimés",        icone: ThumbsUp }, // ⚡(v2.13.1) pouce levé (avant : cœur)
 ];
-/*
-représentation de la liste des onglets possibles pour le profil. Chaque onglet est défini par une clé unique (cle) et un label affiché à l'utilisateur. Le type CleOnglet est utilisé pour restreindre les valeurs possibles de cle aux quatre options définies.
-const ONGLETS: {
- cle: CleOnglet;
- label: string;
-}[]
- const ONGLETS: Onglet[] = [...] se lit : « ONGLETS est une constante, de
-    type tableau d’Onglet, et je lui assigne ce tableau littéral. »
- */
 
 interface BandeauProfilProps {
   utilisateur: UtilisateurPublic; // l'utilisateur dont on affiche/regarde le profil
@@ -206,57 +198,78 @@ export function BandeauProfil({ utilisateur, compteurs, estMonProfil, abonneParM
           <span>Inscrit en {formaterDateInscription(utilisateur.createdAt)}</span>
         </div>
 
-        {/* Compteurs : publications / abonnés / abonnenments */}
+        {/* Compteurs : publications / abonnés / abonnements
+            ⚡(v2.13) — les compteurs abonnés/abonnements deviennent des LIENS
+            (→ les pages /profil/[pseudo]/abonnes et /abonnements — l'ancien
+            exo 11, désormais implémenté). Et le compteur de VUES a été
+            RETIRÉ du profil à la demande de l'apprenti : les vues restent
+            visibles post par post (cartes + page détail), le total n'apportait
+            rien à côté des abonnés. */}
         <div className="mt-3 flex items-center gap-3 text-sm">
           <span>
             <span className="font-semibold">{compteurs.nbPosts}</span>
             <span className="text-muted-foreground ml-1">publication{compteurs.nbPosts > 1 ? "s" : ""}</span>
           </span>
 
-          <span className="cursor-pointer hover:underline">
+          {/* ⚡(v2.13) — lien vers la page « Abonnés » */}
+          <Link href={`/profil/${utilisateur.pseudo}/abonnes`} className="hover:underline">
             {/* ⚡(v2.2 rétabli) — compteur « abonnés » LIVE (version optimiste du hook)
-            quand un utilisateur est connecté ; version serveur sinon.
-            Le clic → liste des abonnés = exo 11 des EXERCICES-PRATIQUE. */}
+            quand un utilisateur est connecté ; version serveur sinon. */}
             <span className="font-semibold">{nbAbonnesAffiche}</span>
-            <span className="text-muted-foreground ml-1">Abonné{nbAbonnesAffiche > 1 ? "s" : ""}</span>
-          </span>
+            <span className="text-muted-foreground ml-1">abonné{nbAbonnesAffiche > 1 ? "s" : ""}</span>
+          </Link>
 
-          <span className="cursor-pointer hover:underline">
+          {/* ⚡(v2.13) — lien vers la page « Abonnements » */}
+          <Link href={`/profil/${utilisateur.pseudo}/abonnements`} className="hover:underline">
             <span className="font-semibold">{compteurs.nbAbonnements}</span>
             <span className="text-muted-foreground ml-1">abonnement{compteurs.nbAbonnements > 1 ? "s" : ""}</span>
-          </span>
-
-          {/* ⚡(v2.8) — total de vues des publications du profil (somme des
-              Post.vues, calculée par la page serveur via db.post.aggregate).
-              Pas cliquable : c'est une statistique, pas une liste. */}
-          <span title="Nombre total de vues des publications">
-            <span className="font-semibold">{compteurs.nbVues ?? 0}</span>
-            <span className="text-muted-foreground ml-1">vue{(compteurs.nbVues ?? 0) > 1 ? "s" : ""}</span>
-          </span>
+          </Link>
         </div>
       </div>
 
-      {/* === ONGLETS NAVIGEABLES HORIZONTALEMENT === */}
-      {/* scrollable sur mobile (overflow-x-auto) */}
+      {/* === ONGLETS — ⚡(v2.13) réparés sur MOBILE ===
+          AVANT : flex + overflow-x-auto + min-w-[100px] → 4 onglets × 100 px
+          = 400 px dans un écran de 375 px → tout se tassait, la barre
+          scrolait à l'horizontale et le marqueur actif partait hors champ.
+
+          APRÈS : `grid grid-cols-4` — la largeur disponible est PARTAGÉE EN
+          4 PARTIES ÉGALES, quoi qu'il arrive (même sur un petit écran) :
+            - plus de scroll horizontal, plus de tassement ;
+            - l'ICÔNE au-dessus du label sur mobile (façon X — un écran de
+              375 px n'a jamais su afficher « Publications » et
+              « Commentaires » côte à côte en entier) ;
+            - sur sm+ : icône + label côte à côte, comme avant.
+          Le marqueur (le trait sous l'onglet actif) reste le span absolu
+          h-1 : avec la grille, il couvre exactement SA colonne — visible
+          sur tous les écrans, c'était le 2e bug signalé. */}
       <div className="border-b border-border">
-        {/* BARRE NAVIGEABLE - Scroll auto et Scrollbar enlevé selon les navigateurs [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden, navigue balayage. */}
-        <nav className="flex overflow-x-auto [scrollbar-width:none] scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="grid grid-cols-4" aria-label="Onglets du profil">
           {ONGLETS.map((onglet) => {
             const estActif = ongletActif === onglet.cle; //L'onglet actif sous la boucle
+            const Icone = onglet.icone; // ⚡(v2.13) — l'icône de l'onglet
             return (
               <button
                 key={onglet.cle}
                 onClick={() => onChangerOnglet(onglet.cle)}
-                className={`flex-1 min-w-[100px] py-3 px-4 text-sm font-medium transition-colors whitespace-nowrap relative 
-                  ${estActif 
-                    ? "text-foreground font-semibold border-b-2 border-primary" // Onglet actif : texte foncé + souligné
+                className={`relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2
+                  py-2.5 sm:py-3 px-1 sm:px-4 text-xs sm:text-sm transition-colors
+                  ${estActif
+                    ? "text-foreground font-semibold" // Onglet actif : texte foncé + trait teal dessous
                     : "text-muted-foreground hover:text-foreground" // Onglet inactif : texte gris + hover foncé
                  }`}
+                aria-current={estActif ? "page" : undefined}
               >
-                {onglet.label}
-                {/* Trait de soulignement sous l'onglet actif */}
+                {/* L'icône : toujours visible (c'est ELLE qui sauve le mobile) */}
+                <Icone className="h-5 w-5 shrink-0" />
+                {/* Le label : complet sur tous les écrans désormais — la
+                    grille laisse la place, et text-xs le tient sur mobile */}
+                <span className="whitespace-nowrap">{onglet.label}</span>
+
+                {/* Trait de soulignement sous l'onglet actif — ⚡(v2.13) :
+                    left-2 right-2 (pas 0) pour respirer, et il ne déborde
+                    plus jamais puisque la grille fixe la largeur. */}
                 {estActif && (
-                  <span className="absolute bottom-0 left-0 right-0 h-1 bg-primary rounded-t-full" />
+                  <span className="absolute bottom-0 left-2 right-2 h-1 bg-primary rounded-t-full" />
                 )}
               </button>
             );

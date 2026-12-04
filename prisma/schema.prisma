@@ -95,6 +95,13 @@ model Utilisateur {
   commentaires Commentaire[]
   repartages   Repost[]
 
+  // ⚡(v2.13) — les « je n'aime pas » ÉMIS par cet utilisateur. Un délike
+  // est l'EXACT symétrique d'un like : une table de liaison séparée, même
+  // clé composée. (Deux tables plutôt qu'un champ « type » sur Like : ça
+  // garde les _count.likes corrects PARTOUT sans toucher aux anciennes
+  // requêtes — et l'exclusion mutuelle vit dans l'API, voir /aimer.)
+  desaimes Desaime[]
+
   // Abonnements : deux facettes de la MÊME table Abonnement
   //   abonnements → les gens que JE suis      (moi = abonne)
   //   abonnes     → les gens qui me suivent   (moi = cible)
@@ -104,6 +111,12 @@ model Utilisateur {
   // ⚡(v2.8) — les vues ÉMISES par cet utilisateur (une ligne par post vu,
   // jamais deux fois le même grâce à la clé unique de VuePost)
   vuesEmises VuePost[]
+
+  // ⚡(v2.13) — NOTIFICATIONS : deux facettes de la table Notification
+  //   notificationsRecues → celles qu'on ME montre (je suis le destinataire)
+  //   notificationsEmises → celles que J'AI déclenchées (je suis l'acteur)
+  notificationsRecues Notification[] @relation("NotificationsRecues")
+  notificationsEmises Notification[] @relation("NotificationsEmises")
 }
 
 // ============================================================================
@@ -155,6 +168,14 @@ model Post {
   likes Like[]
   commentaires Commentaire[]
   repartages Repost[]
+
+  // ⚡(v2.13) — les « je n'aime pas » reçus par ce post (symétrique de likes)
+  desaimes Desaime[]
+
+  // ⚡(v2.13) — les notifications qui pointent vers ce post. Cascade : si
+  // le post est supprimé, ses notifications meurent avec lui (une notif
+  // qui mène à un post fantôme n'a pas de sens).
+  notifications Notification[]
 
   // ⚡(v2.8) — COMPTEUR DE VUES (dénormalisé : c'est CE chiffre qu'on affiche,
   // il n'y a rien à recalculer) + le registre des vues individuelles (le
@@ -215,6 +236,37 @@ model Like {
   @@index([utilisateurId]) // pour « tous les posts aimés par X » sans scan complet
 }
 
+// ⚡(v2.13)
+// ============================================================================
+//  MODÈLE : Desaime — « je n'aime pas » (le pouce vers le bas, façon YouTube)
+// ----------------------------------------------------------------------------
+//  COMMENT ÇA MARCHE AILLEURS (la référence : YouTube / Reddit) :
+//  TROIS états possibles pour un utilisateur face à un post —
+//     neutre  →  j'aime        →  (re-clic)  →  neutre
+//     neutre  →  je n'aime pas →  (re-clic)  →  neutre
+//  et JAMAIS « j'aime » + « je n'aime pas » en même temps : cliquer l'un
+//  DÉSELECTIONNE l'autre. C'est exactement ce qu'on implémente ici.
+//
+//  POURQUOI UNE TABLE SÉPARÉE (et pas un champ type sur Like) :
+//   - les _count.likes de TOUTES les requêtes existantes restent justes
+//     sans y toucher (sinon chaque compteur devrait filtrer) ;
+//   - l'exclusion mutuelle est une règle MÉTIER → c'est l'API qui
+//     l'applique : liker supprime le délike, déliker supprime le like
+//     (voir /api/posts/[id]/aimer et /desaimer) ;
+//   - et pas de notification pour un « je n'aime pas » : on prévient
+//     l'auteur des compliments, jamais des coups de pouce gris.
+// ============================================================================
+model Desaime {
+  postId        String
+  utilisateurId String
+
+  post        Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@id([postId, utilisateurId])
+  @@index([utilisateurId]) // pour « tous les posts détestés par X »
+}
+
 // ⚡(v interract 2.2)
 // ============================================================================
 //  MODÈLE : Commentaire
@@ -257,6 +309,10 @@ model Commentaire {
   // les plus anciens d'abord → ce tri (postId, createdAt) est indexé
   @@index([postId, createdAt])
   @@index([repondAId]) // pour charger « les réponses d'un commentaire »
+
+  // ⚡(v2.13) — les notifications nées de ce commentaire (« X a répondu à
+  // ton commentaire »). Cascade : la notif suit le commentaire dans la tombe.
+  notifications Notification[]
 }
 
 // ⚡(v interract 2.2)
@@ -347,4 +403,55 @@ model VuePost {
   // 50 fois le même post ne fera jamais 50 vues.
   @@unique([postId, utilisateurId])
   @@index([utilisateurId]) // pour « tous les posts vus par X » sans scan complet
+}
+// ⚡(v2.13)
+// ============================================================================
+//  MODÈLE : Notification — « quelqu'un a interagi avec toi »
+// ----------------------------------------------------------------------------
+//  LE PRINCIPE (celui de X, Instagram, YouTube…) : quand quelqu'un fait une
+//  action qui te CONCERNE (il aime ton post, le commente, le repartage, te
+//  cite, te suit), on écrit UNE LIGNE ICI. C'est tout. La cloche de l'app
+//  n'a plus qu'à LIRE cette table — aucune magie, aucun push, un simple
+//  SELECT des lignes dont je suis le destinataire.
+//
+//  DEUX RÔLES BIEN SÉPARÉS :
+//   - destinataire → celui qui RECEVRA la notification (le propriétaire
+//     du post aimé, la personne suivie…) ;
+//   - acteur       → celui qui DÉCLENCHE l'action (celui qui like…).
+//  ⚠️ RÈGLE D'OR (appliquée par src/lib/notifications.ts) : jamais de
+//     notification à soi-même. Si j'aime MON post, rien ne s'écrit.
+//
+//  TYPE (un String plutôt qu'un enum Prisma, pour rester simple à lire) :
+//   - "like"        → acteur a aimé ta publication
+//   - "commentaire" → acteur a commenté ta publication (ou répondu à ton
+//                     commentaire — le lien commentaireId le précise)
+//   - "repost"      → acteur a repartagé ta publication
+//   - "citation"    → acteur a cité ta publication (repost AVEC texte)
+//   - "abonnement"  → acteur s'est abonné à toi (postId null)
+//
+//  « lu » : false → le point bleu/rouge de la cloche ; la page
+//  /notifications passe tout à true quand tu la visites (simple, comme X).
+//
+//  POURQUOI PAS DE VRAIES NOTIFS TÉLÉPHONE (WhatsApp) ? C'est une autre
+//  techno (Web Push : service worker + clés VAPID + permission) — voir le
+//  LISEZ-MOI-V2.13.md qui explique les DEUX étages et la marche à suivre.
+// ============================================================================
+model Notification {
+  id            String    @id @default(cuid())
+  destinataireId String             // celui qui reçoit (→ sa cloche)
+  acteurId       String             // celui qui agit (→ son avatar dans la notif)
+  type           String             // "like" | "commentaire" | "repost" | "citation" | "abonnement"
+  postId         String?            // le post concerné (null pour un abonnement)
+  commentaireId  String?            // le commentaire concerné (réponse à ton commentaire)
+  lu             Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  destinataire Utilisateur @relation("NotificationsRecues", fields: [destinataireId], references: [id], onDelete: Cascade)
+  acteur       Utilisateur @relation("NotificationsEmises", fields: [acteurId], references: [id], onDelete: Cascade)
+  post         Post?       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentaire  Commentaire? @relation(fields: [commentaireId], references: [id], onDelete: Cascade)
+
+  // LA requête de la cloche : « MES notifications, les plus récentes
+  // d'abord » → cet index composite la rend instantanée.
+  @@index([destinataireId, createdAt])
 }

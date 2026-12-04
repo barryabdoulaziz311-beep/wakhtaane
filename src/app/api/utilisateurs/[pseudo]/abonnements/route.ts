@@ -29,6 +29,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { obtenirUtilisateurCourant } from "@/lib/auth";
+// ⚡(v2.13) — pour prévenir la personne suivie
+import { creerNotification } from "@/lib/notifications";
 import type { ReponseApi, UtilisateurPublic } from "@/types";
 
 // ----------------------------------------------------------------------------
@@ -197,6 +199,7 @@ export async function POST(
     }
 
     // 2. La cible existe ?
+    //    ⚡(v2.13) — on charge son id (déjà) : destinataire de la notif.
     const cible = await db.utilisateur.findUnique({
       where: { pseudo },
       select: { id: true },
@@ -217,6 +220,17 @@ export async function POST(
       );
     }
 
+    // ⚡(v2.13) — NOUVEAU suivi, ou re-clic sur un suivi existant ?
+    //    On le sait AVANT l'upsert : seule une PREMIÈRE souscription
+    //    mérite une notification (sinon se désabonner puis se réabonner
+    //    spammerait l'autre — et re-cliquer « Suivre » par accident aussi).
+    const dejaAbonne = await db.abonnement.findUnique({
+      where: {
+        abonneId_cibleId: { abonneId: utilisateur.id, cibleId: cible.id },
+      },
+      select: { abonneId: true },
+    });
+
     // 4. Création idempotente — upsert sur la clé composée :
     //    existant → update {} (rien à changer) ; absent → create.
     //    Même logique que le like : re-cliquer n'est pas une erreur, juste
@@ -229,6 +243,17 @@ export async function POST(
       create: { abonneId: utilisateur.id, cibleId: cible.id },
       update: {},
     });
+
+    // ⚡(v2.13) — NOTIFICATION « X s'est abonné à toi » (première fois
+    // seulement). Pas de postId : ce type de notif ne mène à aucun post,
+    // le clic ouvre le profil de l'acteur (c'est le client qui décide).
+    if (!dejaAbonne) {
+      await creerNotification({
+        type: "abonnement",
+        destinataireId: cible.id,
+        acteurId: utilisateur.id,
+      });
+    }
 
     // 5. Compteurs recalculés DEPUIS la BDD (source de vérité)
     const { nbAbonnes, nbAbonnements } = await compterAbonnements(cible.id);

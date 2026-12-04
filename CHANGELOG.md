@@ -26,6 +26,143 @@
 
 ---
 
+## v2.13 — La version « vie sociale » : j'aime pas, notifications, listes & vues honnêtes
+
+**Le contexte** : après la chasse aux bugs v2.12, l'apprenti attaque les
+vraies fonctionnalités d'un réseau social. Ses demandes : un bouton
+« je n'aime pas » (et comment les autres plateformes le font), un système
+de notifications (comment ça marche, jusqu'où on peut aller), « qui m'a
+aimé / qui me suit » (les listes), des vues cohérentes (son profil affichait
+~30 vues alors qu'il est seul — coupable : les compteurs de démo du seed),
+le retrait du total de vues du profil, des onglets réparés sur mobile, et la
+validation de son exo 10 (l'onglet « Aimés »). Livré : tout ça, testé en
+vraie application (build + scénario complet awa/moussa/khadija + mesures au
+pixel pour les onglets mobiles).
+
+### 1. ⚡ Le bouton « Je n'aime pas » (👎) — l'exclusion mutuelle façon YouTube
+
+**Comment font les autres** (la question était posée) : YouTube et Reddit
+utilisent TROIS états — neutre → j'aime / je n'aime pas — et cliquer l'un
+DÉSELECTIONNE l'autre (c'est la 2e option envisagée par l'apprenti : celle
+qu'on a implémentée). X, lui, n'a volontairement PAS de pouce bas. Notre
+choix : le pattern YouTube, sans notification (on n'envoie jamais à
+quelqu'un un « X n'aime pas ton post »).
+
+| Fichier | Changement |
+|---|---|
+| `prisma/schema.prisma` | modèle `Desaime` AJOUTÉ — symétrique exact de Like (clé composée @@id([postId, utilisateurId])). Pourquoi une table séparée et pas un champ sur Like : les `_count.likes` de toutes les requêtes existantes restent justes sans y toucher |
+| `src/app/api/posts/[id]/desaimer/route.ts` | NOUVELLE route — copie consciente de /aimer (même squelette), avec l'exclusion : déliker supprime le like existant. Pas de notification (choix d'UX documenté dans le fichier) |
+| `src/app/api/posts/[id]/aimer/route.ts` | aimer supprime maintenant le délike éventuel (l'exclusion dans l'autre sens) + renvoie les DEUX compteurs + notification « a aimé » (voir plus bas) |
+| `src/hooks/use-reaction-post.ts` | NOUVEAU hook — remplace `use-aimer-post.ts` (supprimé) : état { aime, desaime, nbLikes, nbDesaimes } avec bascules optimistes, rollbacks ET l'exclusion visible immédiatement (cliquer le pouce vide le cœur) |
+| `src/components/posts/carte-post.tsx` | bouton 👎 (bleu au survol) à côté du cœur |
+| `src/components/posts/carte-post-detaillee.tsx` | idem en grande taille, + le nombre de likes devient un BOUTON qui ouvre « Aimé par » |
+| `src/types/index.ts` + `src/lib/serialisation-post.ts` | `nbDesaimes` / `desaimeParMoi` (compteur + drapeau, comme les likes) |
+| `src/lib/elements-fil.ts`, `src/app/profil/[pseudo]/page.tsx`, `src/app/post/[id]/page.tsx`, `src/app/api/posts/[id]/route.ts` | le drapeau `desaimeParMoi` calculé partout où aimeParMoi l'était (3e requête groupée, même pattern anti-N+1) |
+
+### 2. ⚡ Le système de NOTIFICATIONS (la cloche 🔔 + la page /notifications)
+
+**Comment ça marche** (l'explication demandée) : chaque action qui te
+concerne écrit une ligne dans une table `Notification` — la cloche ne fait
+que LIRE cette table. Les « vraies » notifications du panneau du téléphone
+(Web Push) sont un 2e étage, expliqué dans LISEZ-MOI-V2.13.md — pas
+nécessaire pour commencer.
+
+| Fichier | Changement |
+|---|---|
+| `prisma/schema.prisma` | modèle `Notification` AJOUTÉ : destinataire (toi), acteur (celui qui agit), type (like/commentaire/repost/citation/abonnement), postId?, commentaireId?, lu, createdAt. Cascade : une notif meurt avec son post/commentaire |
+| `src/lib/notifications.ts` | NOUVEAU — LE seul endroit qui écrit une notification. Deux garanties : jamais de notif à soi-même (la règle d'or), jamais d'erreur remontée (une notif ratée n'annule pas un like réussi) |
+| `src/app/api/notifications/route.ts` | NOUVELLE route GET — mes 30 dernières notifs (avec acteur + extrait du post/commentaire) + le compte de non-lues (le badge) |
+| `src/app/api/notifications/lecture/route.ts` | NOUVELLE route POST — « tout est lu » (updateMany, comme sur X) |
+| Création des notifs | dans les routes EXISTANTES, à la création seulement (pas au re-clic idempotent) : `aimer` (like), `commentaires` (l'auteur du post + l'auteur du commentaire parent s'il est différent), `repartager` (repost), `posts` (citation — repost AVEC texte), `abonnements` (nouveau suivi seulement, détecté AVANT l'upsert) |
+| `src/components/notifications/cloche-notifications.tsx` | NOUVEAU — l'icône 🔔 de la barre haute : badge rouge (99+ au-delà), rafraîchi au montage + toutes les 30 s (polling — le « pourquoi pas plus malin » est documenté dans le fichier) |
+| `src/components/notifications/liste-notifications.tsx` + `src/app/notifications/page.tsx` | NOUVEAUX — la page : phrase composée selon le type (« X a aimé ta publication »), extrait, date relative, point des non-lues, « tout lu » à l'ouverture. Le texte des notifs N'EST PAS en BDD (on stocke type+liens, la phrase vit côté client : changer un mot = zéro migration) |
+| `src/components/layout/barre-haute.tsx` | la cloche intégrée entre le thème et le « + » |
+| `src/proxy.ts` | `/notifications` ajoutée aux routes protégées (redirection /connexion si déconnecté) |
+
+### 3. ⚡ « Qui a aimé ? » — le modal « Aimé par » (la partie EN LIGNE de l'exo 14)
+
+| Fichier | Changement |
+|---|---|
+| `src/app/api/posts/[id]/aimants/route.ts` | NOUVELLE route GET — la liste des utilisateurs qui ont aimé le post (`like.findMany` + `include utilisateur`, trié par pseudo — le modèle Like n'a pas de date). **Présente sur la version EN LIGNE uniquement : sur le local, c'est TON exo 14** |
+| `src/components/posts/modal-aimants.tsx` | NOUVEAU — la fenêtre « Aimé par » : fetch à l'OUVERTURE (on ne paie la requête que si on la demande), états chargement/erreur/vide/liste. Sur le local : coquille prête + placeholder « Exo 14 — à toi de jouer » |
+
+### 4. ⚡ Les listes « Abonnés / Abonnements » (l'exo 11, résolu)
+
+| Fichier | Changement |
+|---|---|
+| `src/app/profil/[pseudo]/abonnes/page.tsx` + `src/app/profil/[pseudo]/abonnements/page.tsx` | NOUVELLES pages publiques (le profil est public, ses listes aussi — comme X) |
+| `src/components/profil/liste-utilisateurs.tsx` | NOUVEAU — le composant DÉMO du pattern « fetch une API → afficher » : il appelle l'API prête-depuis-la-v2.2 `GET /api/utilisateurs/[pseudo]/abonnements?liste=…`. C'est le MODÈLE à recopier pour l'exo 14 |
+| `src/components/profil/bandeau-profil.tsx` | les compteurs « X abonnés » / « X abonnements » deviennent des LIENS vers ces pages (avant : `cursor-pointer` décoratif) |
+
+### 5. 🛠 Vues honnêtes + retrait du total du profil
+
+**Le coupable des « ~30 vues »** : le seed v2.8 écrivait des compteurs de
+démo (34, 47…) SANS lignes dans le registre VuePost — les profils
+affichaient des vues de gens qui n'existaient pas. (Oui, c'était fait
+exprès « pour faire réaliste » — mauvaise idée, signalement légitime.)
+
+| Fichier | Changement |
+|---|---|
+| `scripts/seed.ts` | chaque compteur est désormais ÉGAL au registre (2 vues = 2 lignes VuePost, zéro compris) : le seed applique la règle affichée dans l'app |
+| `scripts/reinitialiser-vues.ts` | NOUVEAU script (`bun run db:vues`) — recalcule chaque Post.vues depuis le registre VuePost (un groupBy + un update par écart). Pour remettre TA base d'aplomb sans re-seeder |
+| `src/components/profil/bandeau-profil.tsx` | le compteur « X vues » RETIRÉ du profil (demande de l'apprenti) — les vues restent visibles post par post (cartes + page détail) |
+| `src/app/profil/[pseudo]/page.tsx` | l'aggregate `_sum.vues` retiré (une requête de moins par profil) |
+| `src/types/index.ts` | `CompteursProfil.nbVues` retiré (note historiée dans le type) |
+
+### 6. 🛠 Onglets du profil réparés sur MOBILE
+
+**Avant** : `flex overflow-x-auto` + `min-w-[100px]` → 4 onglets × 100 px =
+400 px dans un écran de 375 px → tout se tassait, la barre scrolait, le
+marqueur actif partait hors champ. **Mesuré après correction** : nav de
+373 px dans un écran de 375 px, zéro débordement, 4 boutons, marqueur visible.
+
+| Fichier | Changement |
+|---|---|
+| `src/components/profil/bandeau-profil.tsx` | `grid grid-cols-4` (la largeur est partagée en 4 parts égales, quoi qu'il arrive) + une ICÔNE par onglet (Newspaper/MessageCircle/Repeat2/Heart — c'est elle qui sauve le mobile, façon X) + marqueur `left-2 right-2` qui ne déborde plus. Le double marqueur (border-b-2 + span) est nettoyé : un seul trait |
+
+### 7. ✅ L'exo 10 (onglet « Aimés ») — la correction de la tentative de l'apprenti
+
+Sa tentative était à ~90 % bonne (requête serveur correcte, drapeaux
+corrects) ; l'affichage avait DEUX bugs, expliqués en détail dans
+LISEZ-MOI-V2.13.md : (1) le `if (aimes.length === 0)` englobait aussi le
+return de la liste → code INATEIGNABLE (et quand la liste était pleine, le
+composant ne renvoyait RIEN → l'onglet vide) ; (2) le `if (ongletActif ===
+"aimes")` manquait. La version locale intègre désormais la solution (même
+code que la v2.9 en ligne) — l'exo est VALIDÉ et clos.
+
+### Ce qui n'a PAS changé
+
+- Le repost dupliqué « post qui n'existe plus » : déjà corrigé côté local
+  par le zip v2.12.1 (la correction v2.8 `citePostId != null`), rien de
+  nouveau à faire.
+- La barre haute, le composeur, le thème : inchangés (la ligne
+  `useState` de barre-haute signalée « corrompue » pendant le développement
+  était un artefact d'affichage — vérifiée octet par octet dans les zips
+  v2.12 : elle a toujours été valide).
+
+---
+
+## v2.12.1 — Documentation uniquement : le recap « depuis ma v2.3 » + le plan de reprise
+
+**Le contexte** : l'apprenti reprend SA version locale après une pause — il
+demande (1) à être sûr d'être à jour, (2) un fichier récapitulant les mises
+à jour étape par étape depuis là où il s'était arrêté (v2.3), (3) un TODO
+« quoi faire / quoi écrire d'abord et ensuite », (4) de DÉBRANCHER la base
+Neon de son local (qui lui renvoie `Can't reach database server`) sans rien
+effacer, avec la marche arrière conservée.
+
+**Aucun code modifié.** Deux fichiers AJOUTÉS :
+
+| Fichier | Rôle |
+|---|---|
+| `MISES-A-JOUR-DEPUIS-V2.3.md` | le parcours complet v2.3 → v2.12 version par version (avec l'explication du bug « cette publication cite un post qui n'existe plus » — le `citePost === null` de sa v2.3, corrigé en v2.8 par la clé `citePostId` — et la cause de l'erreur Neon : client local resté sur PostgreSQL alors que le dev est prévu en SQLite, l'incident déjà connu de la v2.8) |
+| `TODO-DEMARRAGE.md` | le plan de reprise pas à pas : sauvegarde → extraction du zip → DÉBRANCHEMENT Neon (`.env` vers `file:./db/custom_wakhtaane.db` + `db:push` qui régénère le client) → checklist de vérification des corrections v2.12 → l'exo 10 (l'onglet « Aimés ») avec l'ordre d'écriture type → réponse → transmission → affichage, les 4 pièges → exos suivants (11, 12, 13). Encadré REBRANCHEMENT Neon (provider `postgresql` + `db:generate`, sans `db:push` — la base de prod a déjà ses tables) |
+
+**Zip** : `wakhtaane-v2.12.1-local.zip` = le projet complet v2.12 (l'onglet
+« Aimés » toujours à l'état d'exercice, exo 10) + ces deux documents.
+
+---
+
 ## v2.12 — La version « chasse aux bugs » (retours du premier vrai usage)
 
 **Le contexte** : la v2.11 est en ligne, le build passe, les vues

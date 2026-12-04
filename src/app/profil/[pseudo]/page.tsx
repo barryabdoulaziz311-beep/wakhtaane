@@ -117,12 +117,13 @@ export default async function PageProfil({
   //      ⚡(v2.9) : …et les posts AIMÉS par le profil (même raisonnement :
   //      si JE visite le profil de quelqu'un d'autre, ses likes ne sont pas
   //      LES miens — le cœur de chaque carte doit refléter MON état à moi).
+  //      ⚡(v2.13) : …et les « je n'aime pas » (même 3e requête, table Desaime).
   const idsPosts = [
     ...posts.map((p) => p.id),
     ...reposts.map((r) => r.post.id),
     ...postsAimes.map((p) => p.id), // ⚡(v2.9)
   ];
-  const [mesLikes, mesReposts] = utilisateurCourant
+  const [mesLikes, mesReposts, mesDesaimes] = utilisateurCourant
     ? await Promise.all([
         db.like.findMany({
           where: { utilisateurId: utilisateurCourant.id, postId: { in: idsPosts } },
@@ -132,28 +133,28 @@ export default async function PageProfil({
           where: { utilisateurId: utilisateurCourant.id, postId: { in: idsPosts } },
           select: { postId: true },
         }),
+        db.desaime.findMany({
+          where: { utilisateurId: utilisateurCourant.id, postId: { in: idsPosts } },
+          select: { postId: true },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
   const idsAimes = new Set(mesLikes.map((l) => l.postId));
   const idsRepartages = new Set(mesReposts.map((r) => r.postId));
+  const idsDesaimes = new Set(mesDesaimes.map((d) => d.postId));
 
   // ⚡(v2.2 rétabli en v2.4) — les VRAIS compteurs d'abonnés/abonnements
   // (l'ancienne version laissait 0 en dur avec un « A faire ») + l'état du
-  // suivi pour le bouton « Suivre ». Promise.all → les 3 count + la somme
-  // des vues en parallèle :
+  // suivi pour le bouton « Suivre ». Promise.all → les 3 count en parallèle :
   //   nbAbonnes     → ceux qui le suivent   (où il est la CIBLE)
   //   nbAbonnements → ceux qu'il suit       (où il est l'ABONNE)
-  //   nbVues        → ⚡(v2.8) SOMME des vues de SES publications
-  //                   (aggregate : Prisma fait l'addition en BDD, on ne
-  //                   ramène pas les posts pour les compter en JS)
-  const [nbPosts, nbAbonnes, nbAbonnements, agregatVues] = await Promise.all([
+  //   (nbVues a disparu en v2.13 : le total des vues n'est plus affiché sur
+  //    le profil — les vues restent visibles post par post. L'aggregate
+  //    _sum a donc été retiré : une requête de moins à chaque profil.)
+  const [nbPosts, nbAbonnes, nbAbonnements] = await Promise.all([
     db.post.count({ where: { auteurId: utilisateurCible.id } }),
     db.abonnement.count({ where: { cibleId: utilisateurCible.id } }),
     db.abonnement.count({ where: { abonneId: utilisateurCible.id } }),
-    db.post.aggregate({
-      where: { auteurId: utilisateurCible.id },
-      _sum: { vues: true },
-    }),
   ]);
 
   // ⚡(v2.2 rétabli) — suis-je abonné à ce profil ?
@@ -189,6 +190,7 @@ export default async function PageProfil({
   const postsSerialises: PostAvecAuteur[] = posts.map((p) =>
     serialiserPost(p, {
       aimeParMoi: idsAimes.has(p.id),
+      desaimeParMoi: idsDesaimes.has(p.id),
       repartageParMoi: idsRepartages.has(p.id),
     })
   );
@@ -218,6 +220,7 @@ export default async function PageProfil({
     type: "repost",
     post: serialiserPost(r.post, {
       aimeParMoi: idsAimes.has(r.post.id),
+      desaimeParMoi: idsDesaimes.has(r.post.id),
       repartageParMoi: idsRepartages.has(r.post.id),
     }),
     reposteur: utilisateurPublic,
@@ -230,6 +233,7 @@ export default async function PageProfil({
   const aimesSerialises: PostAvecAuteur[] = postsAimes.map((p) =>
     serialiserPost(p, {
       aimeParMoi: idsAimes.has(p.id),
+      desaimeParMoi: idsDesaimes.has(p.id),
       repartageParMoi: idsRepartages.has(p.id),
     })
   );
@@ -241,7 +245,7 @@ export default async function PageProfil({
       nbPosts,
       nbAbonnes,     // ⚡(v2.2 rétabli) — vrais compteurs
       nbAbonnements, // ⚡(v2.2 rétabli)
-      nbVues: agregatVues._sum.vues ?? 0, // ⚡(v2.8) — total des vues (0 si aucun post)
+      // (nbVues retiré en v2.13 — plus affiché sur le profil)
     },
     abonneParMoi, // ⚡(v2.2 rétabli) — pour le bouton « Suivre » du bandeau
     // ⚡(v2.8) — les données des onglets « Commentaires » / « Reposts »

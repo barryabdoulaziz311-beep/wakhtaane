@@ -30,7 +30,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { NOM_COOKIE_AUTH } from "@/lib/constantes";
 
 // Routes qui NÉCESSITENT un utilisateur connecté
-const ROUTES_PROTEGEES = ["/"];
+// ⚡(v2.13) — /notifications : les notifications sont PERSONNELLES, la page
+// exige donc une connexion (la cloche n'est de toute façon visible que
+// connecté — la protection est la ceinture, la cloche les bretelles).
+const ROUTES_PROTEGEES = ["/", "/notifications"];
 
 // Routes accessibles UNIQUEMENT aux utilisateurs NON connectés
 // (pourquoi rester sur /connexion si on est déjà connecté ?)

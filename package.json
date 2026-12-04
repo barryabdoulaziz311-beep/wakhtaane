@@ -11,7 +11,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
-    "db:seed": "bun run scripts/seed.ts"
+    "db:seed": "bun run scripts/seed.ts",
+    "db:vues": "bun run scripts/reinitialiser-vues.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.7.0",

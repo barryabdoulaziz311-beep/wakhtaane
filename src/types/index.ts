@@ -53,7 +53,9 @@ export interface PostAvecAuteur {
   nbCommentaires?:  number;              // total de commentaires
   nbRepartages?:    number;              // total de reposts SANS texte
   nbVues?:          number;              // ⚡(v2.8) total de vues (connectés)
+  nbDesaimes?:      number;              // ⚡(v2.13) total de « je n'aime pas »
   aimeParMoi?:      boolean;             // l'utilisateur connecté a-t-il aimé ?
+  desaimeParMoi?:   boolean;             // ⚡(v2.13) a-t-il cliqué « je n'aime pas » ?
   repartageParMoi?: boolean;             // l'utilisateur connecté a-t-il repartagé ?
 
   // Post cité (repost AVEC texte = citation). Récursif : un post cité est
@@ -94,7 +96,10 @@ export interface CompteursProfil {
   nbPosts:       number;
   nbAbonnes:     number; // ceux qui me suivent
   nbAbonnements: number; // ceux que je suis
-  nbVues?:       number; // ⚡(v2.8) total de vues des publications (somme)
+  // (nbVues a existé de la v2.8 à la v2.12 : total des vues des posts du
+  //  profil, affiché à côté des abonnés. Retiré en v2.13 à la demande de
+  //  l'apprenti — les vues restent visibles post par post, sur les cartes
+  //  et la page détail.)
 }
 
 // La réponse « profil public » : utilisateur + ses posts + compteurs
@@ -127,6 +132,24 @@ export interface CommentaireProfil extends CommentaireAvecAuteur {
     contenu: string;     // l'extrait affiché
     auteurPseudo: string; // « En réponse à @… »
   };
+}
+
+// ============================================================================
+//  ⚡(v2.13) — NOTIFICATIONS
+// ----------------------------------------------------------------------------
+//  Une notification telle que le client la reçoit (via GET /api/notifications).
+//  Le « texte » n'est PAS stocké en BDD : on stocke le TYPE + l'acteur + les
+//  liens, et c'est le client qui formule (« X a aimé ta publication ») —
+//  comme ça, changer une phrase ne demande AUCUNE migration de données.
+// ============================================================================
+export interface NotificationAffichable {
+  id:        string;
+  type:      "like" | "commentaire" | "repost" | "citation" | "abonnement";
+  lu:        boolean;         // false → le point de la cloche
+  createdAt: string;          // ISO string
+  acteur:    UtilisateurPublic; // celui qui a fait l'action (avatar, pseudo…)
+  post?: { id: string; contenu: string } | null;      // le post concerné
+  commentaire?: { contenu: string } | null;           // le commentaire écrit
 }
 
 // ============================================================================

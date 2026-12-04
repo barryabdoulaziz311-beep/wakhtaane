@@ -96,11 +96,16 @@ export async function GET(
     );
   */
   
-    //2bis. Drapeaux « aimé / repartagé par moi » (si connecté)
+    //2bis. Drapeaux « aimé / détesté / repartagé par moi » (si connecté)
+    //      ⚡(v2.13) — monDesaime en 2e position (table Desaime, même pattern)
     const utilisateur = await obtenirUtilisateurCourant();
-    const [monLike, monRepost] = utilisateur
+    const [monLike, monDesaime, monRepost] = utilisateur
       ? await Promise.all([
           db.like.findUnique({
+            where: { postId_utilisateurId: { postId: id, utilisateurId: utilisateur.id } },
+            select: { postId: true },
+          }),
+          db.desaime.findUnique({
             where: { postId_utilisateurId: { postId: id, utilisateurId: utilisateur.id } },
             select: { postId: true },
           }),
@@ -109,12 +114,13 @@ export async function GET(
             select: { postId: true },
           }),
         ])
-      : [null, null];
+      : [null, null, null];
 
     //3. Sérialisation via le sérialiseur partagé (compteurs + drapeaux
     //   + citation — même format que partout ailleurs)
     const postSerialise: PostAvecAuteur = serialiserPost(post, {
       aimeParMoi: Boolean(monLike),
+      desaimeParMoi: Boolean(monDesaime), // ⚡(v2.13)
       repartageParMoi: Boolean(monRepost),
     });
 

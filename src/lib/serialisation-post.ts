@@ -32,7 +32,7 @@ import type { PostAvecAuteur } from "@/types";
 // ----------------------------------------------------------------------------
 export const INCLUDES_POST = {
   _count: {
-    select: { likes: true, commentaires: true, repartages: true },
+    select: { likes: true, commentaires: true, repartages: true, desaimes: true },
   },
   auteur: {
     select: {
@@ -86,14 +86,16 @@ export interface PostPrismaAffichable {
     largeur: number | null;
     hauteur: number | null;
   }[];
-  _count?: { likes: number; commentaires: number; repartages: number };
+  _count?: { likes: number; commentaires: number; repartages: number; desaimes: number };
   citePost?: PostPrismaAffichable | null;
 }
 
 // Drapeaux « interaction de l'utilisateur connecté » — calculés par l'appelant
 // (via un Set d'ids anti-N+1, ou un findUnique sur la clé composée).
+// ⚡(v2.13) — desaimeParMoi : même mécanique que aimeParMoi, table Desaime.
 export interface DrapeauxPost {
   aimeParMoi?: boolean;
+  desaimeParMoi?: boolean;
   repartageParMoi?: boolean;
 }
 
@@ -134,10 +136,13 @@ export function serialiserPost(
     nbLikes: post._count?.likes,
     nbCommentaires: post._count?.commentaires,
     nbRepartages: post._count?.repartages,
+    // ⚡(v2.13) — le compteur de « je n'aime pas » (pouce bas, façon YouTube)
+    nbDesaimes: post._count?.desaimes,
     // ⚡(v2.8) — compteur de vues (colonne dénormalisée du Post ; le registre
     // VuePost ne sert qu'au dédoublonnage, on ne l'envoie JAMAIS au client)
     nbVues: post.vues,
     aimeParMoi: drapeaux?.aimeParMoi,
+    desaimeParMoi: drapeaux?.desaimeParMoi,
     repartageParMoi: drapeaux?.repartageParMoi,
     // Citation — ⚡(v2.8) : TROIS cas désormais bien distincts :
     //   objet      → le post cité existe (rendu récursif)

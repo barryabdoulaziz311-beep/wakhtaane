@@ -269,7 +269,14 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
   le post s'ouvre (page publique, elle est dans `PREFIXES_PUBLICS` du
   proxy — voir la section en haut de ce fichier).
 
-### Exo 6 — La page « Notifications » (`/notifications`)
+### Exo 6 — La page « Notifications » (`/notifications`) — ✅ RÉSOLU en v2.13
+
+> ⚡(v2.13) — cette page existe désormais POUR DE VRAI : cloche à badge dans
+> la barre haute + page `/notifications` avec 5 types de notifications
+> (like, commentaire, repost, citation, abonnement), stockées en base.
+> L'énoncé historique est conservé ci-dessous : il reste un BON exercice de
+> lecture si tu veux comprendre comment la page est construite — mais ne le
+> refais pas, ouvre `src/components/notifications/liste-notifications.tsx`.
 
 - **Fichiers** : créer `src/app/notifications/page.tsx` + (optionnel)
   `src/components/notifications/element-notification.tsx`
@@ -525,14 +532,17 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
 
 ## Niveau 3 — Premières données réelles (lecture BDD)
 
-### Exo 10 — L'onglet « Aimés » du profil
+### Exo 10 — L'onglet « Aimés » du profil — ✅ VALIDÉ en v2.13
 
-> 🛠 v2.9 — cet onglet est désormais **IMPLÉMENTÉ dans la version EN LIGNE**
-> (l'assistant l'a ajouté au site Netlify à ta demande). La solution est
-> dans le code, marquée `⚡(v2.9)` dans `page.tsx` et
-> `contenu-onglet-profil.tsx`. **L'exo reste le tien EN LOCAL** : fais-le
-> sans regarder, puis compare avec la version en ligne (le changelog v2.9
-> liste les 4 pièges) — c'est l'exercice le plus formateur de la série.
+> 🛠 v2.9 — cet onglet est **IMPLÉMENTÉ dans la version EN LIGNE**.
+> ✅ v2.13 — **TA tentative est validée** : elle était bonne à ~90 % (requête
+> serveur et drapeaux exacts). Les deux bugs d'affichage restants — un
+> `return` inatteignable (celui qui rendait l'onglet vide) et le
+> `if (ongletActif === "aimes")` manquant — sont expliqués pas à pas dans
+> `LISEZ-MOI-V2.13.md` §1. La solution est désormais intégrée AUSSI dans ta
+> version locale : exo clos. La leçon à garder : dans une cascade de
+> `if → return`, chaque `return` est une porte de sortie — vérifie que le
+> chemin « liste » a bien la sienne.
 
 - **Fichiers** : modifier `src/app/profil/[pseudo]/page.tsx` (le chargement)
   et `src/components/profil/contenu-onglet-profil.tsx` (le rendu)
@@ -549,7 +559,14 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
   (`[...].sort((a, b) => b.post.createdAt.localeCompare(a.post.createdAt))`).
 - **C'est le passage naturel** : après les pages statiques, vers la vraie data.
 
-### Exo 11 — Les listes « Abonnés / Abonnements » du profil *(API prête !)*
+### Exo 11 — Les listes « Abonnés / Abonnements » du profil — ✅ RÉSOLU en v2.13
+
+> ⚡(v2.13) — RÉSOLU : les compteurs du bandeau sont devenus des LIENS vers
+> les pages `/profil/[pseudo]/abonnes` et `/profil/[pseudo]/abonnements`, et
+> le composant `liste-utilisateurs.tsx` fait le fetch → affichage. L'énoncé
+> historique est conservé ci-dessous — et le code livré en est la solution :
+> lis-le, c'est le MODÈLE à recopier pour l'exo 14 (même pattern : une API,
+> un fetch, une liste).
 
 - **Fichiers** : modifier `src/components/profil/bandeau-profil.tsx`
 - **Objectif** : les compteurs « 2 Abonné·s » et « 1 abonnement » du bandeau
@@ -626,6 +643,87 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
 
 ---
 
+### Exo 14 — Le modal « Qui a aimé ? » (`Aimé par`) — ⚡ NOUVEAU v2.13, À TOI
+
+> Le terrain est PRÊT : sur la page détail d'un post
+> (`/post/[id]`), le NOMBRE de likes est déjà un bouton — il ouvre
+> `src/components/posts/modal-aimants.tsx`, qui affiche « Exo 14 — à toi de
+> jouer ». Il ne manque que DEUX briques, et les deux ont un modèle sous les
+> yeux. La solution complète tourne sur la version en ligne — mais fais
+> l'exo sans la regarder d'abord, c'est le meilleur entraînement « API +
+> fetch » de la série.
+
+- **Fichiers** :
+  1. CRÉER `src/app/api/posts/[id]/aimants/route.ts` (la route n'existe pas
+     chez toi — c'est voulu) ;
+  2. COMPLÉTER `src/components/posts/modal-aimants.tsx` (le fetch + les états).
+- **Objectif** : cliquer le nombre de likes → la fenêtre liste les gens qui
+  ont aimé le post (avatar + nom + @pseudo + lien vers leur profil).
+
+#### Étape A — D'ABORD : la route API (testable seule)
+
+C'est le squelette de `/aimer` (la route de référence) avec UNE requête
+différente. Les morceaux à toi : `db.like.findMany` sur CE post, en
+embarquant QUI a aimé :
+
+```ts
+// LA requête — le cœur de l'exo (l'inverse exact de l'exo 10 :
+// là on partait des likes d'un UTILISATEUR en embarquant les POSTS,
+// ici on part des likes d'un POST en embarquant les UTILISATEURS)
+const lignes = await db.like.findMany({
+  where: { postId: id },
+  orderBy: { utilisateur: { pseudo: "asc" } }, // Like n'a pas de date → tri par pseudo
+  include: {
+    utilisateur: { select: CHAMPS_PUBLICS },   // id, pseudo, prenoms, nom, couleur…
+  },
+  take: 50,
+});
+const aimants = lignes.map((l) => /* sérialise l.utilisateur : Date → ISO */);
+```
+
+Réponse attendue : `{ ok: true, donnees: { aimants: UtilisateurPublic[] } }`.
+**Test sans l'UI** : colle
+`http://localhost:3000/api/posts/L-ID-DUN-POST/aimants` dans ton navigateur
+(récupère un id via `/api/posts`) — tu dois voir le JSON avec la liste.
+
+#### Étape B — ENSUITE : le fetch dans le modal
+
+Le pattern COMPLETE est démontré dans `liste-utilisateurs.tsx` (les abonnés,
+écrit pour toi) et dans le modal de la version EN LIGNE. Dans
+`modal-aimants.tsx` :
+
+1. remplace le placeholder `const [aimants, setAimants] = useState…` par les
+   TROIS états du pattern : `aimants` / `enCours` / `erreur` ;
+2. écris un `charger` en `useCallback` qui fetch
+   `/api/posts/${postId}/aimants` (n'oublie pas `credentials: "include"`) ;
+3. déclenche-le dans un `useEffect` **quand `ouvert` passe à true** (pas au
+   montage : on ne paie la requête que si on ouvre la fenêtre) ;
+4. remplace l'état « Exo 14 » par tes trois rendus : chargement / erreur+
+   Réessayer / liste (le bloc de rendu de la liste est DÉJÀ écrit plus bas
+   dans le fichier).
+
+#### Les 3 pièges (les mêmes que partout)
+
+1. `postId` est une PROP du modal — pas besoin de la chercher ailleurs ;
+2. la réponse suit la forme `{ ok, donnees: { aimants } }` — teste
+   `donnees.ok` avant de lire `donnees.donnees` ;
+3. un like supprimé entre-temps ? La route recalcule TOUT depuis la BDD à
+   chaque appel : ta liste est toujours la vérité du moment (c'est pour ça
+   qu'on RE-charge à chaque ouverture, pas une seule fois au montage).
+
+#### Tester puis comparer
+
+- [ ] Awa like 2-3 posts (compte `awa`, mot de passe `motdepasse123`) → sur
+      chaque post aimé, la page détail → clic sur le nombre → Awa apparaît ;
+      sur un post non aimé → l'état vide s'affiche ;
+- [ ] le clic sur une ligne du modal mène au profil de la personne ;
+- [ ] quand ça marche : compare avec la version en ligne (wakhtaane.netlify.app)
+      et avec `src/app/api/posts/[id]/aimants/route.ts` du zip NETLIFY —
+      ton code sera proche : c'est le BUT, l'exo t'entraîne au pattern
+      « route + fetch + liste » qu'on répète dans toutes les vraies applis.
+
+---
+
 ## 📚 Pour aller plus loin (quand TU le sentiras)
 
 - **Vues anonymes** ⚡(v2.8 — le système connecté est FAIT, voir
@@ -649,7 +747,11 @@ const PREFIXES_PUBLICS = ["/profil/", "/post/", "/a-propos", "/ta-page"];
 
 | Système | API | UI | Fichiers clés |
 |---|---|---|---|
-| Likes | `POST/DELETE /api/posts/[id]/aimer` | cœur rose, optimiste | `use-aimer-post.ts` |
+| Likes | `POST/DELETE /api/posts/[id]/aimer` | cœur rose, optimiste | `use-reaction-post.ts` ⚡(v2.13), `carte-post.tsx` |
+| **« Je n'aime pas » 👎** ⚡(v2.13) | `POST/DELETE /api/posts/[id]/desaimer` | pouce bas bleu, exclusion mutuelle avec le cœur (pattern YouTube 3 états) | `use-reaction-post.ts`, `desaimer/route.ts`, `carte-post-detaillee.tsx` |
+| **Notifications 🔔** ⚡(v2.13) | `GET /api/notifications` + `POST /api/notifications/lecture` | cloche à badge (30 s), page /notifications, 5 types | `lib/notifications.ts`, `cloche-notifications.tsx`, `liste-notifications.tsx` |
+| **Listes abonnés/abonnements** ⚡(v2.13) | `GET /api/utilisateurs/[pseudo]/abonnements?liste=…` (API v2.2 réutilisée) | compteurs du profil cliquables → pages | `liste-utilisateurs.tsx`, `bandeau-profil.tsx` |
+| **Modal « Aimé par »** ⚡(v2.13) | `GET /api/posts/[id]/aimants` (en ligne seulement — exo 14 en local) | clic sur le nombre de likes → la liste des gens | `modal-aimants.tsx`, `carte-post-detaillee.tsx` |
 | Commentaires + réponses | `GET/POST /api/posts/[id]/commentaires` | fils indentés, « En réponse à @x » | `zone-commentaires.tsx` |
 | Repost sans texte | `POST/DELETE /api/posts/[id]/repartager` | menu, icône verte, optimiste | `use-repartager-post.ts`, `menu-repost.tsx` |
 | Repost avec texte + images | `POST /api/posts` + `citePostId` + `medias` | composeur avec aperçus + « carte dans la carte » | `menu-repost.tsx`, `carte-post.tsx` |

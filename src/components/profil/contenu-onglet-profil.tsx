@@ -17,7 +17,7 @@
 "use client";
 
 import Link from "next/link";
-import { MessageCircle, Repeat2, Heart } from "lucide-react";
+import { MessageCircle, Repeat2, ThumbsUp } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CartePost } from "@/components/posts/carte-post";
 // ⚡(v2.8) — le composant du fil fusionné : il sait déjà afficher un repost
@@ -225,21 +225,22 @@ export function ContenuOngletProfil({
   }
 
   // --- ⚡(v2.9) Onglet Aimés : les posts aimés par l'utilisateur ---
-  // Même rendu que l'onglet « Publications » : des CartePost. Le cœur de
-  // chaque carte reflète l'état du VISITEUR (aimeParMoi calculé côté page
-  // serveur) — si J'ai aussi aimé un post que ce profil a aimé, mon cœur
+  // Même rendu que l'onglet « Publications » : des CartePost. Le pouce levé
+  // de chaque carte reflète l'état du VISITEUR (aimeParMoi calculé côté page
+  // serveur) — si J'ai aussi aimé un post que ce profil a aimé, mon pouce
   // est rose, sinon gris. Les vues sont comptées comme partout (la carte
   // reste affichée 1 s → 1 vue).
+  // ⚡(v2.13.1) — l'icône passe du cœur au POUCE LEVÉ, comme le bouton.
   if (ongletActif === "aimes") {
     if (aimes.length === 0) {
       return (
         <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
           <div className="h-14 w-14 rounded-full bg-secondary flex items-center justify-center mb-3">
-            <Heart className="h-6 w-6 text-muted-foreground" />
+            <ThumbsUp className="h-6 w-6 text-muted-foreground" />
           </div>
           <p className="font-semibold">Aucune publication aimée pour l&apos;instant</p>
           <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-            Quand cet utilisateur aimera une publication (le cœur sous le
+            Quand cet utilisateur aimera une publication (le pouce levé sous le
             post), elle apparaîtra ici.
           </p>
         </div>

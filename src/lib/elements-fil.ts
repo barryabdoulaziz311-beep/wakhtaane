@@ -146,16 +146,18 @@ export async function chargerElementsFil(
     db.repost.count({ where: whereReposts }),
   ]);
 
-  // --- 3. Drapeaux « aimé / repartagé par moi » (anti-N+1 : 2 requêtes) ---
+  // --- 3. Drapeaux « aimé / détesté / repartagé par moi » (anti-N+1) ---
   // Les posts concernés : ceux chargés directement ET ceux embarqués dans
   // les reposts — tous ont besoin de leurs drapeaux pour l'affichage.
+  // ⚡(v2.13) — une 3e requête pour les « je n'aime pas » : même pattern
+  // que les likes, table Desaime au lieu de Like.
   const tousLesPosts = [
     ...posts,
     ...reposts.map((r) => r.post),
   ];
   const idsPosts = tousLesPosts.map((p) => p.id);
 
-  const [mesLikes, mesReposts] = utilisateur
+  const [mesLikes, mesReposts, mesDesaimes] = utilisateur
     ? await Promise.all([
         db.like.findMany({
           where: { utilisateurId: utilisateur.id, postId: { in: idsPosts } },
@@ -165,14 +167,20 @@ export async function chargerElementsFil(
           where: { utilisateurId: utilisateur.id, postId: { in: idsPosts } },
           select: { postId: true },
         }),
+        db.desaime.findMany({
+          where: { utilisateurId: utilisateur.id, postId: { in: idsPosts } },
+          select: { postId: true },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
 
   const idsAimes = new Set(mesLikes.map((l) => l.postId));
   const idsRepartages = new Set(mesReposts.map((r) => r.postId));
+  const idsDesaimes = new Set(mesDesaimes.map((d) => d.postId));
 
   const drapeauxPour = (postId: string) => ({
     aimeParMoi: idsAimes.has(postId),
+    desaimeParMoi: idsDesaimes.has(postId),
     repartageParMoi: idsRepartages.has(postId),
   });
 

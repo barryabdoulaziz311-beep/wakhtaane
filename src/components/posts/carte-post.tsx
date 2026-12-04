@@ -7,8 +7,9 @@
 //              Texte du post ici, sur plusieurs lignes si besoin.
 //              [Image(s) si présentes — à venir]
 //
-//              ❤️ 12    💬 3    🔁 5    👁 142
-//              (les interactions seront ajoutées plus tard)
+//              💬 3    🔁 5    👍 12    👎 0    👁 142
+//              (⚡v2.13.1 : le like est un POUCE LEVÉ, jumeau du 👎 —
+//               avant lui, un cœur ❤️ ne formait pas de paire)
 //
 //
 // ⚡(v interract 2.2)
@@ -40,12 +41,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Heart, MessageCircle, BarChart3, Repeat2 } from "lucide-react";
+import { ThumbsUp, MessageCircle, BarChart3, Repeat2, ThumbsDown } from "lucide-react";
 import type { PostAvecAuteur, UtilisateurPublic } from "@/types";
 import { GrilleMedias } from "@/components/posts/grille-medias";
 import { toast } from "sonner";
 import { MenuOptionsPost } from "@/components/posts/menu-options-post";
-import { useAimerPost } from "@/hooks/use-aimer-post";
+// ⚡(v2.13) — le hook qui gère les DEUX réactions (pouce levé + pouce bas)
+import { useReactionPost } from "@/hooks/use-reaction-post";
 // ⚡(v2.8) — le hook qui compte la vue quand la carte reste affichée
 import { useEnregistrerVue } from "@/hooks/use-enregistrer-vue";
 import { ActionsRepost } from "./menu-repost";
@@ -94,14 +96,20 @@ export function CartePost({ post, utilisateur }: CartePostProps) {
   const urlProfil = `/profil/${auteur.pseudo}`;
   const urlPost = `/post/${post.id}`;
 
-  // ⚡(v interract 2.2)
-  // ----- Like : tout l'état + la logique vivent dans le hook useAimerPost -----
-  // (initialisé depuis les données chargées par le serveur : aimeParMoi/nbLikes)
-  // enCours: likeEnCours, basculerAime: fonction pour basculer le like
-  const {aime, nbLikes, enCours: likeEnCours, basculer: basculerAime} = useAimerPost({
+  // ⚡(v2.13)
+  // ----- Réactions : tout l'état + la logique vivent dans useReactionPost -----
+  // (le pouce levé ET le pouce bas — exclusifs l'un de l'autre, façon YouTube :
+  //  cliquer l'un retire l'autre, initialisés depuis les données du serveur)
+  const {
+    aime, desaime, nbLikes, nbDesaimes,
+    enCours: reactionEnCours,
+    basculerAime, basculerDesaime,
+  } = useReactionPost({
     postId: post.id,
     initialAime: post.aimeParMoi ?? false,
+    initialDesaime: post.desaimeParMoi ?? false,
     initialNbLikes: post.nbLikes ?? 0,
+    initialNbDesaimes: post.nbDesaimes ?? 0,
   });
 
   // ⚡(v2.8) — VUES : le hook observe CETTE carte (via refVue posé sur
@@ -337,17 +345,23 @@ export function CartePost({ post, utilisateur }: CartePostProps) {
         <ActionsRepost post={post} utilisateur={utilisateur} />
 
         {/* BOUTON AIMER (couleur rose au hover — BRANCHÉ ✅
-          // ⚡(v interract 2.2) : aime = true → cœur REMPLI et rose (fill-rose-500 = le rempli)
+          // ⚡(v interract 2.2) : aime = true → réaction REMPLIE et rose (fill-rose-500 = le rempli)
+          // ⚡(v2.13.1) : le CŒUR est devenu un POUCE LEVÉ 👍 — le jumeau
+          // exact du pouce bas du « je n'aime pas » (avant : un cœur ❤️
+          // seul de son espèce, qui ne formait pas de paire avec le 👎)
+          // ⚡(v2.13) : le nombre de likes est affiché SOUS FORME DE LIEN
+          // → ouvre la page détail, où le compteur ouvre le modal « Aimé par »
+          // (la liste des gens — exo 14 sur ta version locale !)
          */}
         <div className="group flex items-center gap-1.5 cursor-pointer">
           <button
             onClick={(e) => { stopperPropagation(e); basculerAime(); }}
-            disabled={likeEnCours}
+            disabled={reactionEnCours}
             className="h-8 w-8 flex items-center justify-center rounded-full transition-colors group-hover:bg-rose-500/10 group-hover:text-rose-500 cursor-pointer"
             aria-label={aime ? "Ne plus aimer" : "Aimer"}
           >
-            {/* fill-current : remplit la forme du SVG avec la couleur du texte */}
-            <Heart
+            {/* fill-rose-500 : remplit la forme du SVG (le pouce PLEIN) */}
+            <ThumbsUp
               className={`h-4 w-4 transition-colors group-hover:text-rose-500 ${
                 aime ? "fill-rose-500 text-rose-500" : ""
               }`}
@@ -358,6 +372,34 @@ export function CartePost({ post, utilisateur }: CartePostProps) {
             aime ? "text-rose-500" : ""
           }`}>
             {nbLikes}
+          </span>
+        </div>
+
+        {/* BOUTON « JE N'AIME PAS » ⚡(v2.13) — le pouce bas, façon YouTube.
+            Même pattern que le pouce levé (group + group-hover), couleur
+            BLEUE pour le différencier du rose. L'exclusion mutuelle vit
+            dans le hook : cliquer ici vide le pouce levé, cliquer le pouce
+            levé vide le pouce bas.
+            (Aucune notification n'est envoyée pour un « je n'aime pas » —
+             on n'est pas méchants, on est juste informatifs.) */}
+        <div className="group flex items-center gap-1.5 cursor-pointer">
+          <button
+            onClick={(e) => { stopperPropagation(e); basculerDesaime(); }}
+            disabled={reactionEnCours}
+            className="h-8 w-8 flex items-center justify-center rounded-full transition-colors group-hover:bg-blue-500/10 group-hover:text-blue-500 cursor-pointer"
+            aria-label={desaime ? "Retirer je n'aime pas" : "Je n'aime pas"}
+          >
+            <ThumbsDown
+              className={`h-4 w-4 transition-colors group-hover:text-blue-500 ${
+                desaime ? "fill-blue-500 text-blue-500" : ""
+              }`}
+            />
+          </button>
+
+          <span className={`text-xs tabular-nums transition-colors group-hover:text-blue-500 ${
+            desaime ? "text-blue-500" : ""
+          }`}>
+            {nbDesaimes}
           </span>
         </div>
 

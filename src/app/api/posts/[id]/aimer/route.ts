@@ -5,13 +5,24 @@
 //  DELETE → annule le like (supprime la ligne)
 //
 //  ⚠️ ROUTE DE RÉFÉRENCE : c'est la première route d'interaction qu'on
-//     implémente. Commentaires et Reposts suivront EXACTEMENT le même
+//     implémente. Commentaires et Reposts suivent EXACTEMENT le même
 //     squelette (auth → 404 → existence → action → compteurs → réponse).
 //     Lis-la en détail, puis inspire-toi pour /commentaires et /repartager !
+//     (Et depuis la v2.13, /desaimer est sa copie quasi conforme — vas
+//     voir, c'est volontairement le même squelette, encore une fois.)
 //
-//  RÉPONSE (200) : { ok: true, donnees: { aimeParMoi: boolean, nbLikes: number } }
-//  Le client reçoit la vérité BDD (compteur exact), même si l'UI avait déjà
-//  fait une mise à jour optimiste.
+//  ⚡(v2.13) — DEUX NOUVEAUTÉS :
+//   1. EXCLUSION MUTUELLE avec le « je n'aime pas » : aimer supprime le
+//      délike éventuel (façon YouTube : trois états, jamais deux à la fois).
+//   2. NOTIFICATION : si c'est une PREMIÈRE fois que cet utilisateur aime
+//      ce post, l'auteur reçoit « X a aimé ta publication » (sauf s'il
+//      s'agit de son propre post — la règle d'or vit dans
+//      src/lib/notifications.ts).
+//
+//  RÉPONSE (200) : { ok: true, donnees: {
+//      aimeParMoi, desaimeParMoi, nbLikes, nbDesaimes } }
+//  Le client reçoit la vérité BDD (compteurs exacts), même si l'UI avait
+//  déjà fait une mise à jour optimiste.
 //
 //  DÉTAIL PRISMA — la clé primaire composée @@id([postId, utilisateurId])
 //  du modèle Like donne un where SPÉCIAL : findUnique({ where: {
@@ -23,7 +34,20 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { obtenirUtilisateurCourant } from "@/lib/auth";
+// ⚡(v2.13) — le seul endroit qui sait écrire une notification
+import { creerNotification } from "@/lib/notifications";
 import type { ReponseApi } from "@/types";
+
+// La réponse complète de POST/DELETE : les DEUX réactions + les DEUX
+// compteurs. Pourquoi tout renvoyer ? Parce que liker peut CHANGER l'état
+// du délike (exclusion mutuelle) : le client doit pouvoir tout resynchroniser
+// d'un coup, sans deviner.
+interface DonneesReaction {
+  aimeParMoi: boolean;
+  desaimeParMoi: boolean;
+  nbLikes: number;
+  nbDesaimes: number;
+}
 
 // ----------------------------------------------------------------------------
 //  POST — aimer le post
@@ -46,7 +70,12 @@ export async function POST(_requete: Request, {params}: {params: Promise<{id: st
     //    (Sans cette vérification, liker un id inexistant fait échouer la
     //     création de la ligne avec une erreur de clé étrangère → 500 opaque.
     //     Un 404 clair, c'est mieux pour le client ET pour les logs.)
-    const post = await db.post.findUnique({ where: { id }, select: { id: true } });
+    //    ⚡(v2.13) — on charge AUSSI l'auteur : c'est lui le destinataire de
+    //    la notification (une seule requête au lieu de deux).
+    const post = await db.post.findUnique({
+      where: { id },
+      select: { id: true, auteurId: true },
+    });
     if (!post) {
       return NextResponse.json<ReponseApi>(
         { ok: false, message: "Publication introuvable" },
@@ -58,23 +87,47 @@ export async function POST(_requete: Request, {params}: {params: Promise<{id: st
     //    On répond « ok » quand même (IDEMPOTENCE) : re-liker n'est pas une
     //    erreur, c'est juste un no-op. L'UI optimiste ne doit pas crasher
     //    si deux clics arrivent au serveur en même temps.
+    //    nouveauLike = false → pas de notification non plus (sinon re-cliquer
+    //    spammerait l'auteur — on ne notifie que la PREMIÈRE fois).
     const existant = await db.like.findUnique({
       where: {
         postId_utilisateurId: {postId: id, utilisateurId: utilisateur.id},
       },
     });
+    let nouveauLike = false;
     if (!existant) {
       //5. Création du like - ligne de liaison, rien de plus
       await db.like.create({
         data:{postId: id, utilisateurId: utilisateur.id},
       });
+      nouveauLike = true;
+
+      // ⚡(v2.13) — EXCLUSION MUTUELLE : un délike traînait ? Il disparaît.
+      // (YouTube : cliquer « j'aime » alors que « je n'aime pas » était
+      //  actif retire le pouce bas. C'est exactement ça.)
+      await db.desaime.deleteMany({
+        where: { postId: id, utilisateurId: utilisateur.id },
+      });
+
+      // ⚡(v2.13) — NOTIFICATION « X a aimé ta publication » (uniquement à
+      // la création ; creerNotification ignore silencieusement l'auto-like)
+      await creerNotification({
+        type: "like",
+        destinataireId: post.auteurId,
+        acteurId: utilisateur.id,
+        postId: id,
+      });
     }
 
-    // 6. Compteur recalculé DEPUIS LA BDD (source de vérité)
-    const nbLikes = await db.like.count({where: {postId: id}});
+    // 6. Compteurs recalculés DEPUIS LA BDD (source de vérité) — ⚡(v2.13) :
+    //    les DEUX compteurs, pour que le client resynchronise tout.
+    const [nbLikes, nbDesaimes] = await Promise.all([
+      db.like.count({where: {postId: id}}),
+      db.desaime.count({where: {postId: id}}),
+    ]);
 
-    return NextResponse.json<ReponseApi<{ aimeParMoi: boolean; nbLikes: number }>>(
-      { ok: true, donnees: { aimeParMoi: true, nbLikes } },
+    return NextResponse.json<ReponseApi<DonneesReaction>>(
+      { ok: true, donnees: { aimeParMoi: true, desaimeParMoi: false, nbLikes, nbDesaimes } },
       { status: 200 }
     );
   } catch (erreur) {
@@ -85,8 +138,6 @@ export async function POST(_requete: Request, {params}: {params: Promise<{id: st
     );
   }
 }
-
-
 
 
 // ----------------------------------------------------------------------------
@@ -120,10 +171,15 @@ export async function DELETE(
       where: { postId: id, utilisateurId: utilisateur.id },
     });
 
-    const nbLikes = await db.like.count({ where: { postId: id } });
+    // ⚡(v2.13) — on renvoie aussi le compteur de délikes : le client garde
+    // une seule « vérité serveur » pour les deux boutons.
+    const [nbLikes, nbDesaimes] = await Promise.all([
+      db.like.count({ where: { postId: id } }),
+      db.desaime.count({ where: { postId: id } }),
+    ]);
 
-    return NextResponse.json<ReponseApi<{ aimeParMoi: boolean; nbLikes: number }>>(
-      { ok: true, donnees: { aimeParMoi: false, nbLikes } },
+    return NextResponse.json<ReponseApi<DonneesReaction>>(
+      { ok: true, donnees: { aimeParMoi: false, desaimeParMoi: false, nbLikes, nbDesaimes } },
       { status: 200 }
     );
   } catch (erreur) {

@@ -14,12 +14,14 @@
 //  Puis quelques interactions : likes, des commentaires, un repost, un
 //  abonnement… et une CITATION (repost avec texte) pour tester le rendu.
 //
-// ⚡(v2.8) — les VUES font leur entrée : chaque post reçoit un compteur de
-//  départ (réaliste, pour que l'UI ne montre pas que des zéros) ET on crée
-//  quelques lignes dans VuePost — le registre de dédoublonnage. Les chiffres
-//  de départ sont volontairement plus grands que le nombre de lignes : le
-//  seed SIMULE une app qui tournerait déjà depuis des semaines. Dans la vraie
-//  vie, le compteur ne bouge QUE via POST /api/posts/[id]/vue.
+// ⚡(v2.8→v2.13) — les VUES : chaque post reçoit un compteur de départ ET
+//  quelques lignes dans VuePost (le registre de dédoublonnage).
+//  ⚡(v2.13) — CHANGEMENT D'ESPRIT : avant, les compteurs étaient gonflés
+//  « pour faire réaliste » (34, 47…) SANS lignes de registre derrière —
+//  d'où ces profils affichant des dizaines de vues alors que personne
+//  n'était passé (signalement de l'apprenti). Désormais le seed applique
+//  LA règle affichée dans l'app : UNE PERSONNE = UNE VUE. Chaque compteur
+//  est ÉGAL au nombre de lignes du registre pour ce post, zéro compris.
 //
 //  Remarque technique : on importe le client Prisma directement depuis
 //  src/generated/prisma (pas depuis @/lib/db) pour éviter que bun ait à
@@ -92,7 +94,8 @@ async function main() {
   const postAwa1 = await db.post.create({
     data: {
       auteurId: awa.id,
-      vues: 34, // ⚡(v2.8) — compteur de départ (démo)
+      vues: 2, // ⚡(v2.13) — COHÉRENT : moussa et khadija
+                 // l'ont vue (voir le registre VuePost plus bas)
       contenu:
         "Première publication sur Wakhtâane ! Ravi de vous retrouver ici.\nOn dit wakhâl dara — racontez ce qui vous tient à cœur !",
     },
@@ -101,7 +104,7 @@ async function main() {
   const postAwa2 = await db.post.create({
     data: {
       auteurId: awa.id,
-      vues: 12, // ⚡(v2.8)
+      vues: 0, // ⚡(v2.13) — personne ne l'a encore vue
       contenu:
         "Petit café au quartier ce matin. Dakar ne dort jamais, même à 6 h le marché est déjà plein.",
     },
@@ -110,7 +113,7 @@ async function main() {
   const postMoussa1 = await db.post.create({
     data: {
       auteurId: moussa.id,
-      vues: 21, // ⚡(v2.8)
+      vues: 0, // ⚡(v2.13) — personne ne l'a encore vue
       contenu:
         "Journée code : j'ai appris les composants serveur de Next.js. Une merveille — les données se chargent AVANT d'envoyer le HTML au navigateur !",
     },
@@ -119,7 +122,7 @@ async function main() {
   const postMoussa2 = await db.post.create({
     data: {
       auteurId: moussa.id,
-      vues: 47, // ⚡(v2.8)
+      vues: 1, // ⚡(v2.13) — awa l'a vue (registre plus bas)
       contenu:
         "Test des likes maintenant. Allez-y, cliquez sur le cœur sous ce post : la mise à jour optimiste vous surprendra.",
     },
@@ -128,7 +131,7 @@ async function main() {
   const postKhadija = await db.post.create({
     data: {
       auteurId: khadija.id,
-      vues: 18, // ⚡(v2.8)
+      vues: 2, // ⚡(v2.13) — awa et moussa l'ont vue
       contenu:
         "Un classique du cinéma sénégalais à revoir absolument : « Touki-Bouki » de Djibril Diop Mambéty. Chef-d'œuvre.",
     },
@@ -139,7 +142,7 @@ async function main() {
   await db.post.create({
     data: {
       auteurId: khadija.id,
-      vues: 9, // ⚡(v2.8)
+      vues: 0, // ⚡(v2.13) — la citation : personne
       contenu: "Voilà exactement ce que je ressens en cours d'algo.",
       citePostId: postMoussa2.id,
     },
@@ -206,8 +209,8 @@ async function main() {
   // Grâce à elles, si tu te connectes en « awa » et que tu restes 1 seconde
   // devant le post de Moussa sur les likes : l'API répondra « déjà vue » et
   // le compteur ne bougera PAS — la preuve que le dédoublonnage marche.
-  // (Les compteurs de départ ci-dessus sont plus élevés : ils simulent une
-  //  app qui tourne depuis des semaines, avec des visiteurs désormais partis.)
+  // ⚡(v2.13) — et les compteurs ci-dessus sont désormais ÉGAUX au contenu
+  // de CE registre : le seed est honnête, comme l'app.
   await db.vuePost.createMany({
     data: [
       { postId: postMoussa2.id, utilisateurId: awa.id },  // awa a déjà vu le post likes

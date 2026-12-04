@@ -31,6 +31,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { obtenirUtilisateurCourant } from "@/lib/auth";
+// ⚡(v2.13) — pour prévenir l'auteur du post (et celui du commentaire parent)
+import { creerNotification } from "@/lib/notifications";
 import type { ReponseApi, CommentaireAvecAuteur } from "@/types";
 
 // Champs publics d'un auteur — identique partout (jamais de motDePasse !)
@@ -150,7 +152,12 @@ export async function POST(
     }
 
     // 3. Le post existe ?
-    const post = await db.post.findUnique({ where: { id }, select: { id: true } });
+    //    ⚡(v2.13) — on charge AUSSI son auteur : c'est le premier destinataire
+    //    de la notification « X a commenté ta publication ».
+    const post = await db.post.findUnique({
+      where: { id },
+      select: { id: true, auteurId: true },
+    });
     if (!post) {
       return NextResponse.json<ReponseApi>(
         { ok: false, message: "Publication introuvable" },
@@ -195,10 +202,13 @@ export async function POST(
     //         @… » — le regroupement visuel sous la racine, lui, se fait
     //         côté client (zone-commentaires.tsx).
     let parentFinalId: string | null = null;
+    // ⚡(v2.13) — l'auteur du commentaire parent, pour la DEUXIÈME
+    // notification possible (« X a répondu à TON commentaire »).
+    let auteurDuParent: string | null = null;
     if (repondAId) {
       const parent = await db.commentaire.findUnique({
         where: { id: repondAId },
-        select: { id: true, postId: true },
+        select: { id: true, postId: true, auteurId: true },
       });
 
       if (!parent || parent.postId !== id) {
@@ -210,6 +220,8 @@ export async function POST(
 
       // ⚡(v2.12) — le parent DIRECT, tel quel (plus de remontée à la racine)
       parentFinalId = parent.id;
+      // ⚡(v2.13)
+      auteurDuParent = parent.auteurId;
     }
 
     // 7. Création (repondAId: null pour une racine) + rechargement complet
@@ -232,6 +244,31 @@ export async function POST(
     //    (le client met à jour son compteur avec la vérité serveur).
     const commentaireSerialise = serialiserCommentaire(commentaireCree);
     const nbCommentaires = await db.commentaire.count({ where: { postId: id } });
+
+    // 9. ⚡(v2.13) — NOTIFICATIONS (après la création : le commentaire 201
+    //    est déjà en poche, une notif ratée ne doit rien casser).
+    //    a) « X a commenté ta publication » → à l'AUTEUR DU POST ;
+    //    b) « X a répondu à ton commentaire » → à l'AUTEUR DU PARENT,
+    //       seulement si c'est une RÉPONSE et qu'il n'est pas déjà l'auteur
+    //       du post (sinon il recevrait DEUX fois la même histoire).
+    //    (creerNotification ignore tout seul le cas « je me réponds à
+    //     moi-même » — la règle d'or.)
+    await creerNotification({
+      type: "commentaire",
+      destinataireId: post.auteurId,
+      acteurId: utilisateur.id,
+      postId: id,
+      commentaireId: commentaireCree.id,
+    });
+    if (auteurDuParent && auteurDuParent !== post.auteurId) {
+      await creerNotification({
+        type: "commentaire",
+        destinataireId: auteurDuParent,
+        acteurId: utilisateur.id,
+        postId: id,
+        commentaireId: commentaireCree.id,
+      });
+    }
 
     return NextResponse.json<ReponseApi<{
       commentaire: CommentaireAvecAuteur;

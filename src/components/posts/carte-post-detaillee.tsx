@@ -15,25 +15,26 @@
 
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  Heart, MessageCircle, BarChart3,
+  ThumbsUp, MessageCircle, BarChart3, ThumbsDown,
   ArrowLeft, CalendarDays,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GrilleMedias } from "@/components/posts/grille-medias";
 import type { PostAvecAuteur, UtilisateurPublic } from "@/types";
-// ⚡(v2.8) — plus besoin de sonner ici : le seul toast restant (« Vues — à
-// venir ») a disparu avec le branchement du compteur de vues.
-// ⚡(v interract 2.0)
-import { useAimerPost } from "@/hooks/use-aimer-post";
+// ⚡(v2.13) — le hook des DEUX réactions (pouce levé + pouce bas, exclusifs)
+import { useReactionPost } from "@/hooks/use-reaction-post";
 // ⚡(v2.8) — le hook qui compte la vue quand le post reste affiché
 import { useEnregistrerVue } from "@/hooks/use-enregistrer-vue";
 import { ZoneCommentaires } from "@/components/posts/zone-commentaires";
 import { ActionsRepost } from "@/components/posts/menu-repost";
 // ⚡(v2.4) — le vrai menu options (Modifier / Supprimer / Copier le lien)
 import { MenuOptionsPost } from "@/components/posts/menu-options-post";
+// ⚡(v2.13) — le modal « Aimé par » (la liste des gens qui ont aimé)
+import { ModalAimants } from "@/components/posts/modal-aimants";
 
 
 interface CartePostDetailleeProps {
@@ -58,12 +59,23 @@ export function CartePostDetaillee({ post, utilisateur }: CartePostDetailleeProp
   const nomComplet = [auteur.prenoms, auteur.nom].filter(Boolean).join(" ") || auteur.pseudo;
   const urlProfil = `/profil/${auteur.pseudo}`;
 
-  // ----- like : réutilise EXACTEMENT le hook du feed. Zéro logique dupliqué. -----
-  const {aime, nbLikes, enCours: likeEnCours, basculer: basculerAime} = useAimerPost({
+  // ----- réactions : réutilise EXACTEMENT le hook du feed. Zéro logique dupliquée. -----
+  // ⚡(v2.13) — il gère maintenant le pouce levé ET le pouce bas (exclusion mutuelle
+  // façon YouTube : cliquer l'un retire l'autre)
+  const {
+    aime, desaime, nbLikes, nbDesaimes,
+    enCours: reactionEnCours,
+    basculerAime, basculerDesaime,
+  } = useReactionPost({
     postId:         post.id,
     initialAime:    post.aimeParMoi ?? false,
+    initialDesaime: post.desaimeParMoi ?? false,
     initialNbLikes: post.nbLikes ?? 0,
+    initialNbDesaimes: post.nbDesaimes ?? 0,
   });
+
+  // ⚡(v2.13) — le modal « Aimé par » (clic sur le nombre de likes)
+  const [aimantsOuverts, setAimantsOuverts] = useState(false);
 
   // ⚡(v2.8) — VUES : même hook que le feed. Sur cette page, le post est
   // affiché en grand dès l'arrivée → la vue se compte après 1 seconde,
@@ -200,16 +212,46 @@ export function CartePostDetaillee({ post, utilisateur }: CartePostDetailleeProp
           <ActionsRepost post={post} utilisateur={utilisateur} variante="detail" />
 
           {/* Aimer — BRANCHÉ ⚡(v2.4, rétabli) : bascule le like via le hook
-              partagé (comme dans le feed) — cœur plein + rose si aimé. */}
-          <button onClick={basculerAime} disabled={likeEnCours}
-            aria-label={aime ? "Ne plus aimer" : "Aimer"}
-            className="group flex items-center gap-2 text-muted-foreground hover:text-rose-500 transition-colors py-2"
+              partagé (comme dans le feed) — pouce levé plein + rose si aimé.
+              ⚡(v2.13) — le NOMBRE est devenu un BOUTON : il ouvre le modal
+              « Aimé par » (la liste des gens — l'équivalent du clic sur
+              « 12 J'aime » sur Facebook). ⚡(v2.13.1) — le cœur est devenu
+              un POUCE LEVÉ 👍, le jumeau exact du pouce bas du « je n'aime
+              pas » (avant : un cœur ❤️ qui ne formait pas de paire). */}
+          <div className="flex items-center">
+            <button onClick={basculerAime} disabled={reactionEnCours}
+              aria-label={aime ? "Ne plus aimer" : "Aimer"}
+              className="group flex items-center gap-2 text-muted-foreground hover:text-rose-500 transition-colors py-2"
+            >
+              <span className="h-9 w-9 flex items-center justify-center rounded-full group-hover:bg-rose-500/10 transition-colors">
+                {/* fill-rose-500 : l'icône PLEINE et rose quand déjà aimé */}
+                <ThumbsUp className={`h-5 w-5 ${aime ? "fill-rose-500 text-rose-500" : ""}`} />
+              </span>
+            </button>
+            {/* Le compteur : un bouton SÉPARÉ qui ouvre la liste des aimants.
+                (Pourquoi séparé ? Cliquer le pouce = réagir ; cliquer le
+                 NOMBRE = voir QUI. Deux intentions, deux boutons.) */}
+            <button
+              onClick={() => setAimantsOuverts(true)}
+              aria-label="Voir qui a aimé cette publication"
+              className={`font-medium tabular-nums hover:underline ${aime ? "text-rose-500" : "text-muted-foreground"}`}
+            >
+              {nbLikes}
+            </button>
+          </div>
+
+          {/* « Je n'aime pas » ⚡(v2.13) — le pouce bas, symétrique du pouce levé
+              (bleu au survol, exclusion mutuelle gérée par le hook). */}
+          <button onClick={basculerDesaime} disabled={reactionEnCours}
+            aria-label={desaime ? "Retirer je n'aime pas" : "Je n'aime pas"}
+            className="group flex items-center gap-2 text-muted-foreground hover:text-blue-500 transition-colors py-2"
           >
-            <span className="h-9 w-9 flex items-center justify-center rounded-full group-hover:bg-rose-500/10 transition-colors">
-              {/* fill-rose-500 : l'icône PLEINE et rose quand déjà aimé */}
-              <Heart className={`h-5 w-5 ${aime ? "fill-rose-500 text-rose-500" : ""}`} />
+            <span className="h-9 w-9 flex items-center justify-center rounded-full group-hover:bg-blue-500/10 transition-colors">
+              <ThumbsDown className={`h-5 w-5 ${desaime ? "fill-blue-500 text-blue-500" : ""}`} />
             </span>
-            <span className={`font-medium tabular-nums ${aime ? "text-rose-500" : ""}`}>{nbLikes}</span>
+            <span className={`font-medium tabular-nums ${desaime ? "text-blue-500" : ""}`}>
+              {nbDesaimes}
+            </span>
           </button>
 
           {/* Vues — ⚡(v2.8) BRANCHÉ : statistique réelle (plus de toast
@@ -231,6 +273,14 @@ export function CartePostDetaillee({ post, utilisateur }: CartePostDetailleeProp
         {/* ======== ZONE COMMENTAIRES ======*/}
         <ZoneCommentaires postId={post.id} utilisateur={utilisateur} />
       </article>
+
+      {/* ⚡(v2.13) — le modal « Aimé par » : monté ICI (une seule instance),
+          ouvert par le bouton-compteur de likes ci-dessus. */}
+      <ModalAimants
+        postId={post.id}
+        ouvert={aimantsOuverts}
+        onFermer={() => setAimantsOuverts(false)}
+      />
 
     </div>
   );

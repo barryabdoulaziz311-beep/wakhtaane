@@ -20,6 +20,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { obtenirUtilisateurCourant } from "@/lib/auth";
+// ⚡(v2.13) — pour prévenir l'auteur du repost
+import { creerNotification } from "@/lib/notifications";
 import type { ReponseApi } from "@/types";
 
 // ----------------------------------------------------------------------------
@@ -43,7 +45,11 @@ export async function POST(
     }
 
     // 3. Le post existe ?
-    const post = await db.post.findUnique({ where: { id }, select: { id: true } });
+    //    ⚡(v2.13) — on charge son auteur : destinataire de la notif.
+    const post = await db.post.findUnique({
+      where: { id },
+      select: { id: true, auteurId: true },
+    });
     if (!post) {
       return NextResponse.json<ReponseApi>(
         { ok: false, message: "Publication introuvable" },
@@ -65,6 +71,15 @@ export async function POST(
       // 5. Création du repost — 1 ligne de liaison, rien de plus
       await db.repost.create({
         data: { postId: id, utilisateurId: utilisateur.id },
+      });
+
+      // ⚡(v2.13) — NOTIFICATION « X a repartagé ta publication »
+      // (uniquement à la première fois — pas de spam au re-clic)
+      await creerNotification({
+        type: "repost",
+        destinataireId: post.auteurId,
+        acteurId: utilisateur.id,
+        postId: id,
       });
     }
 

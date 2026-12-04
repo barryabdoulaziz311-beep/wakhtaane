@@ -6,7 +6,7 @@
 //  Contenu :
 //   [Gauche]  [≡ menu] [Logo]
 //   [Centre]  « Wakhtâane » — ⚡(v2.11) le nom de l'app, TOUJOURS centré
-//   [Droite]  [🔍 recherche — desktop lg+] [🌙 toggle thème] [+] [Avatar ▾]
+//   [Droite]  [🔍 recherche — desktop lg+] [🌙 toggle thème] [🔔 notifs] [+] [Avatar ▾]
 //
 //  Comportement responsive :
 //   - Mobile  : menu + nom centré + actions à droite (recherche masquée)
@@ -46,6 +46,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Logo } from "@/components/layout/logo";
 import { BoutonTheme } from "@/components/layout/bouton-theme";
+// ⚡(v2.13) — la cloche à notifications (badge non-lues → page /notifications)
+import { ClocheNotifications } from "@/components/notifications/cloche-notifications";
 import type { UtilisateurPublic } from "@/types";
 import { toast } from "sonner";
 
@@ -209,6 +211,12 @@ export function BarreHaute({ utilisateur, onOuvrirModal }: BarreHauteProps) {
 
           {/* Toggle thème (clair/sombre/système) */}
           <BoutonTheme />
+
+          {/* ⚡(v2.13) — Cloche à notifications : badge rouge du nombre de
+              non-lues, rafraîchi toutes les 30 s ; le clic → /notifications.
+              Placée près du thème : deux consultations, avant les actions
+              de création (le « + »). */}
+          <ClocheNotifications />
 
           {/* Bouton "+" pour créer un post.
               Si le parent a fourni onOuvrirModal (LayoutFeed), on OUVRE LE MODAL
